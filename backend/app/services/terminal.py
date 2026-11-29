@@ -125,7 +125,7 @@ def _spawn(cwd: str, cols: int, rows: int, argv: list[str] | None = None, env: d
 
 def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title: str | None = None,
                  argv: list[str] | None = None, env: dict | None = None, kind: str = "shell") -> Session:
-    where = cwd or str(config.REPO_DIR)
+    where = cwd or str(config.work_dir())
     if not os.path.isdir(where):
         raise FileNotFoundError(f"There is no folder {where}.")
     proc = _spawn(where, cols, rows, argv, env)
@@ -149,7 +149,7 @@ def restart(sid: str) -> Session:
         old.terminate(force=True)
     except Exception:
         pass
-    where = session.cwd if os.path.isdir(session.cwd) else str(config.REPO_DIR)
+    where = session.cwd if os.path.isdir(session.cwd) else str(config.work_dir())
     proc = _spawn(where, session.cols, session.rows, session.argv, session.env)
     with session.lock:
         session.chunks.clear()
@@ -165,7 +165,7 @@ def agent_session() -> Session:
     session = next((s for s in SESSIONS.values() if s.kind == "agent"), None)
     if session is None:
         sid = uuid.uuid4().hex[:12]
-        session = Session(sid, "Claude", str(config.REPO_DIR), None)
+        session = Session(sid, "Claude", str(config.work_dir()), None)
         session.kind = "agent"
         SESSIONS[sid] = session
     return session

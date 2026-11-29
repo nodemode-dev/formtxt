@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from app.core import config
-from app.services import agent_lookup, agents, claude_code, terminal
+from app.services import agent_lookup, agents, claude_code, program_start, terminal
 
 PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
@@ -130,7 +130,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
     path = found.path
-    argv = agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
+    argv = program_start.start_argv([path] + (codex_args(port) if kind == "codex" else []))
     own = tab_folder(kind) if kind == "antigravity" else None
     folder = str(own) if own else claude_code.workdir(document_folder)
     if kind == "cursor":

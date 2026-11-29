@@ -112,15 +112,19 @@ def purge(doc_id: str) -> None:
         raise NotFound(doc_id)
     with _lock:
         path.unlink()
+    versions.forget(doc_id)
 
 
 def empty_trash() -> int:
-    n = 0
+    gone = []
     with _lock:
         for path in config.trash_dir().glob(f"d_*{EXT}"):
             path.unlink(missing_ok=True)
-            n += 1
-    return n
+            gone.append(path.stem)
+    for doc_id in gone:
+        if is_id(doc_id, "d_"):
+            versions.forget(doc_id)
+    return len(gone)
 
 
 def add_media(doc_id: str, name: str, data: bytes) -> None:

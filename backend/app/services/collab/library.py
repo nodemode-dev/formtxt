@@ -3,6 +3,7 @@ import re
 import time
 
 from app.core.ids import new_id
+from app.services import person_only
 from app.services.collab import files
 
 _COMPONENTS = {"items": {}}
@@ -92,6 +93,8 @@ def _steps(value: object) -> list:
     for s in value:
         if not isinstance(s, dict) or not isinstance(s.get("cmd"), str) or not s["cmd"] or len(s["cmd"]) > 120:
             raise Invalid("Each step needs a command id.")
+        if person_only.person_only(s["cmd"]):
+            raise Invalid(f"{s['cmd']} is only run by the person from the window, so a macro cannot run it.")
         params = s.get("params") if isinstance(s.get("params"), dict) else {}
         if len(json.dumps(params)) > 20000:
             raise Invalid("A step has too many parameters.")

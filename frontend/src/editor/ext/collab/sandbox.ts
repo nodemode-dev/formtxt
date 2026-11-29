@@ -1,4 +1,5 @@
 import { splitBlock } from 'prosemirror-commands';
+import { personOnly } from '../../../automation/person-only';
 import { commands } from '../../../engine/registry';
 import type { DocEditor } from '../../editor';
 
@@ -46,7 +47,7 @@ const FRAME = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Se
 <\/script>`;
 
 function allowed(id: string, prefixes: string[]): boolean {
-  if (DENIED.some((d) => id === d || id.startsWith(d))) return false;
+  if (personOnly(id) || DENIED.some((d) => id === d || id.startsWith(d))) return false;
   return prefixes.some((p) => id.startsWith(p));
 }
 

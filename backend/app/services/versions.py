@@ -572,13 +572,18 @@ def reseal_versions(doc_id: str, key: tuple[bytes, bytes, int] | None) -> None:
                 if key:
                     doc = json.loads(zipfile.ZipFile(io.BytesIO(plain)).read("document.json").decode("utf-8"))
                     plain = vault.seal(plain, doc, key)
-                path.write_bytes(plain)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_bytes(plain)
+                tmp.replace(path)
             except Exception:
                 continue
 
 
 def forget(doc_id: str) -> None:
-    shutil.rmtree(config.data_dir() / "Versions" / doc_id, ignore_errors=True)
+    with _lock:
+        shutil.rmtree(config.data_dir() / "Versions" / doc_id, ignore_errors=True)
+        (config.data_dir() / "Activity" / f"{doc_id}.json").unlink(missing_ok=True)
+    vault.forget(doc_id)
 
 
 def _para_texts(doc: dict) -> dict[str, str]:

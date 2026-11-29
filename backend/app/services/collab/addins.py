@@ -5,6 +5,7 @@ import re
 import shutil
 import zipfile
 
+from app.services import person_only
 from app.services.collab import files
 
 PERMISSIONS = {
@@ -64,6 +65,8 @@ def _clean_manifest(raw: object) -> dict:
     prefixes = raw.get("commandPrefixes", [])
     if not isinstance(prefixes, list) or any(not isinstance(p, str) or not re.fullmatch(r"[A-Za-z0-9.]{1,40}", p) for p in prefixes):
         raise Invalid("commandPrefixes is a list of command id prefixes such as format.")
+    if any(person_only.reaches_person_only(p) for p in prefixes):
+        raise Invalid("commandPrefixes cannot include the terminal, agent, cloud storage or password commands.")
     return {"id": ident, "name": str(raw.get("name") or ident)[:80], "version": str(raw.get("version") or "0.0.0")[:20], "author": str(raw.get("author") or "")[:80],
             "description": str(raw.get("description") or "")[:300], "permissions": sorted(set(perms)), "commandPrefixes": prefixes[:20], "script": "main.js"}
 

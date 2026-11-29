@@ -7,6 +7,33 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 
 ---
 
+## after v0.38.0 · commands only the person runs stay out of macros and add-ins (2026-11-29)
+
+- services/person_only.py :: `PERSON_ONLY`, `person_only`, `reaches_person_only` · one list of the commands only the person runs from the window: the dock ids, `cloud.set`, and now `password.set` and `password.remove`, since setting a password also re-encrypts every saved version and Undo cannot take it back. `password.status` stays open to agents. The window holds the same list in `frontend/src/automation/person-only.ts`; `tests/test_person_only.py` checks the two match.
+- routers/mcp.py :: `WINDOW_ONLY`, `window_only` · read the shared list, so `run_command` refuses the password commands too and the tool description says so.
+- services/collab/library.py :: `_steps` · a step macro whose steps hold a person-only command is refused on save, so a macro saved and run through `collab.macro.*` cannot reach one.
+- services/collab/addins.py :: `_clean_manifest` · a `commandPrefixes` entry that is, or would match, a person-only id (`cloud.`, `view.`, `c`, `password.`) is refused, on install and when a folder's manifest is listed.
+
+## after v0.38.0 · the desktop engine keeps its port between launches (2026-11-29)
+
+- formtxt_engine.py :: `PORT_FILE`, `_bind`, `pick_port`, `serve` · the shell asks for port 0 and opens the window at `http://127.0.0.1:<port>`, so a new port each launch was a new origin each launch, and everything the window keeps in IndexedDB and localStorage (the copy behind Recover unsaved changes, theme, ribbon, Quick Access and home layout) could not be read after a restart. Port 0 now means the port recorded in `window-port.json` in the data folder when it is free, otherwise a new free port, which is then recorded. One engine per data folder already holds, so two copies never share the file. A port given explicitly is used as before. Off Windows the probe sets `SO_REUSEADDR`, as uvicorn does, so a port left in TIME_WAIT by the last run is taken back; a port another program listens on is not.
+- Checked while here: during `server.run()` uvicorn owns SIGTERM and shuts down gracefully, finishing requests in flight, before the engine's own `leave` handler runs `os._exit`, so a save that reached the engine when the app quits is written.
+
+## after v0.38.0 · agent programs on Windows start without the command interpreter where they can (2026-11-29)
+
+- services/program_start.py (new) :: `start_argv`, `shim_target`, `check_cmd_words`, `UnsafeArgument` · FormTxt's own step in front of the shared finder's `start_argv`, which stays byte for byte as recorded (VERSION 1.0.1). On Windows a `.cmd` or `.bat` program is first read as an npm shim: its last `"%dp0%\...\x.js" %*` (or `.exe`) target is run directly, a script with the `node.exe` beside the shim or `node` on PATH, so the prompt, the system note and the MCP config reach the program as they are. Only when the shim names no target does the start go through `cmd.exe /c`, and then every argument is refused that has a control character (`\x00` to `\x1f` and `\x7f`, a line break included) or any of `& | < > ^ ( ) ! % "`, with or without a space: quoting does not hold, because the shim reads `%*` again and the interpreter acts on those characters inside quotes too. The refusal tells the caller to pass long text through standard input or a file. The program's own path is refused for a control character or any of `& | < > ^ ! % "`; brackets stay allowed there, as in `Program Files (x86)`. When the path has a space or tab, so the line starts with a quote, any argument that would be quoted (empty, or with a space or tab) is refused as well: `cmd /c` then drops the first and the last quote of the line, which would leave that argument unquoted. `UnsafeArgument` is an `OSError`, so the Chat start and the tab routes answer it as a start that failed.
+- services/claude_code.py :: `start`, `terminal_argv`; services/agent_programs.py :: `open_terminal` · start through `program_start.start_argv`. The finder's `--version` and `auth status` checks still use the finder's own start, with no words from the person. The same change belongs in the shared finder's next version.
+
+## after v0.38.0 · the packaged app works in the data folder (2026-11-29)
+
+- core/config.py :: `from_source`, `work_dir` · in a frozen engine `REPO_DIR` is the folder inside the installed app (`Resources/engine` on macOS, the temporary unpack folder for one-file builds), not a repository. `work_dir` is `REPO_DIR` when run from source and the data folder otherwise.
+- services/claude_code.py :: `APP_NOTE`, `child_env`, `start`, `open_terminal`; services/terminal.py :: `open_session`, `restart`, `agent_session` · the Chat agent's folder and `CLAUDE_PROJECT_DIR`, a resumed tab's folder and a plain terminal's folder use `work_dir`. The packaged app's Chat note says the folder is the data folder and no longer asks the agent to edit FormTxt's files. The launcher folder on a terminal's PATH stays `REPO_DIR`.
+
+## after v0.38.0 · deleting a document for good removes its history too (2026-11-29)
+
+- services/store.py :: `purge`, `empty_trash`; services/versions.py :: `forget` · Delete permanently and Empty Trash used to unlink only the `.ftxt`, leaving every saved version in `Versions/<id>/` and the activity log in `Activity/<id>.json`, so "This cannot be undone" left full copies of the text on disk. `forget` now removes the versions folder, the activity log and any key held in memory, and both trash paths call it after the file is gone (outside the store lock). `forget` holds the versions lock for the folder and the log, so a snapshot written at the same moment cannot bring the folder back halfway. PDFs in `Signing/` are named by title, not id, and stay.
+- services/versions.py :: `reseal_versions` · each version is written to `<id>.tmp` and moved over the old file, so a stop halfway through setting or removing a password never leaves a version half written.
+
 ## after v0.36.0 · the Windows engine is built with no console window unless FORMTXT_ENGINE_WINDOWED is 0 (2026-11-20)
 
 - setup/freeze_backend :: the line after `FORMTXT_PYI_ARCH`; setup/freeze_backend.bat :: the two lines before the PyInstaller line and `%WINDOWED%` in it · by the owner's decision for every app of the family, a Windows build gives PyInstaller `--noconsole`, as FormWeb's does, unless `FORMTXT_ENGINE_WINDOWED=0`. FormTxt had no switch before; this is the family's name for it, on by default. On macOS and Linux the variable does nothing. The shell reads the engine's address and key from its pipes, which a window program still has when its parent gives them.
