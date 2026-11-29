@@ -9,7 +9,8 @@ from app.services import agent_lookup
 
 SHIM_TARGET = re.compile(r'"%~?dp0%?\\?([^"%]+?\.(?:js|cjs|mjs|exe))"\s*%\*', re.IGNORECASE)
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-CMD_SPECIAL = set('&|<>^()!')
+CMD_ARG_SPECIAL = frozenset('&|<>^()!%"')
+CMD_PATH_SPECIAL = frozenset('&|<>^!%"')
 MAX_SHIM = 64 * 1024
 
 
@@ -45,17 +46,22 @@ def _quoted(word: str) -> bool:
     return not word or " " in word or "\t" in word
 
 
+REFUSED = "A program started through the Windows command interpreter cannot take & | < > ^ ( ) ! % or a double quote, a line break or another control character in an argument. Pass long text through standard input or a file if the program supports it."
+PATH_REFUSED = "A program started through the Windows command interpreter cannot have & | < > ^ ! % a double quote or a control character in its path."
+SPACED = "A program in a folder with a space in its name, started through the Windows command interpreter, cannot take an empty argument or one with a space. Pass long text through standard input or a file if the program supports it."
+
+
 def check_cmd_words(words: list[str]) -> None:
-    lead = bool(words) and _quoted(words[0])
-    for at, word in enumerate(words):
-        if CONTROL.search(word):
-            raise UnsafeArgument("A program started through the Windows command interpreter cannot take a line break or control character in its arguments.")
-        if "%" in word or '"' in word:
-            raise UnsafeArgument("A program started through the Windows command interpreter cannot take % or a double quote in its arguments.")
-        if not _quoted(word) and CMD_SPECIAL.intersection(word):
-            raise UnsafeArgument("A program started through the Windows command interpreter cannot take & | < > ^ ( ) or ! in an argument without a space.")
-        if at and lead and _quoted(word):
-            raise UnsafeArgument("A program in a folder with a space in its name, started through the Windows command interpreter, cannot take an empty argument or one with a space.")
+    if not words:
+        return
+    program, args = words[0], words[1:]
+    if CONTROL.search(program) or CMD_PATH_SPECIAL.intersection(program):
+        raise UnsafeArgument(PATH_REFUSED)
+    for word in args:
+        if CONTROL.search(word) or CMD_ARG_SPECIAL.intersection(word):
+            raise UnsafeArgument(REFUSED)
+    if _quoted(program) and any(_quoted(word) for word in args):
+        raise UnsafeArgument(SPACED)
 
 
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:

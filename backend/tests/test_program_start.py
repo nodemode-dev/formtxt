@@ -52,10 +52,42 @@ def test_a_shim_left_to_the_command_interpreter_refuses_words_it_would_read_as_i
         program_start.start_argv([str(shim), word], {"PATH": ""}, "win32")
 
 
-def test_a_shim_left_to_the_command_interpreter_takes_plain_and_quoted_words(tmp_path):
+@pytest.mark.parametrize("word", ["a & b", "two (words)", "say hi!", "x | y", "a > b", "a < b", "a ^ b", "50 %", 'say "hi"', "two words\x7f", "line\r end"])
+def test_a_shim_left_to_the_command_interpreter_refuses_those_words_with_a_space_too(tmp_path, word):
     shim = _shim(tmp_path, "@echo off\r\n", None)
-    argv = program_start.start_argv([str(shim), "--version", "a & b (two words)", ""], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
-    assert argv == ["cmd.exe", "/c", str(shim), "--version", "a & b (two words)", ""]
+    with pytest.raises(program_start.UnsafeArgument, match="standard input or a file"):
+        program_start.start_argv([str(shim), "--version", word], {"PATH": ""}, "win32")
+
+
+def test_a_shim_left_to_the_command_interpreter_takes_plain_and_spaced_words(tmp_path):
+    shim = _shim(tmp_path, "@echo off\r\n", None)
+    argv = program_start.start_argv([str(shim), "--version", "two plain words", "C:/a/b.txt", ""], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
+    assert argv == ["cmd.exe", "/c", str(shim), "--version", "two plain words", "C:/a/b.txt", ""]
+
+
+@pytest.mark.parametrize("name", ["a&b", "50%", "hi!", "a^b"])
+def test_a_shim_left_to_the_command_interpreter_refuses_a_path_it_would_read_as_its_own(tmp_path, name):
+    folder = tmp_path / name
+    folder.mkdir()
+    shim = _shim(folder, "@echo off\r\n", None)
+    with pytest.raises(program_start.UnsafeArgument):
+        program_start.start_argv([str(shim), "--version"], {"PATH": ""}, "win32")
+
+
+def test_a_shim_in_a_folder_with_brackets_left_to_the_command_interpreter_starts(tmp_path):
+    folder = tmp_path / "tools(x86)"
+    folder.mkdir()
+    shim = _shim(folder, "@echo off\r\n", None)
+    argv = program_start.start_argv([str(shim), "--version"], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
+    assert argv == ["cmd.exe", "/c", str(shim), "--version"]
+
+
+def test_an_npm_shim_keeps_words_the_command_interpreter_would_refuse(tmp_path):
+    shim = _shim(tmp_path)
+    (tmp_path / "node.exe").write_text("", encoding="utf-8")
+    argv = program_start.start_argv([str(shim), "a & b (c) ^ ! 100% \"q\" | < >"], {"PATH": ""}, "win32")
+    assert argv[-1] == "a & b (c) ^ ! 100% \"q\" | < >"
+    assert "cmd.exe" not in argv
 
 
 def test_an_unsafe_start_is_an_os_error_the_routes_already_answer():
