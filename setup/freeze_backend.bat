@@ -19,6 +19,7 @@ pyinstaller --noconfirm --clean --onefile %WINDOWED% --name formtxt-engine --dis
   --add-data "%ROOT%\frontend\node_modules\@fontsource;fonts" ^
   --add-data "%ROOT%\frontend\node_modules\wordnet-db\dict;wordnet" ^
   --add-data "%ROOT%\backend\app\services\proofing\data;app\services\proofing\data" ^
+  --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." ^
   --collect-submodules app --collect-submodules uvicorn ^
   --collect-all docx --collect-submodules reportlab --collect-all pdfplumber --collect-all pypdfium2 ^
   --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-data openpyxl ^

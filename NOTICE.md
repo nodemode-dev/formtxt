@@ -4,6 +4,8 @@ FormTxt. Copyright 2026 NodeAgentc, Inc. Licensed under the Apache License 2.0 (
 
 ## Third-party software
 
+This table is the human ledger: what each component is and why it is there. The full licence texts (copyright lines, conditions and disclaimers) of everything that ships are in `THIRD-PARTY-NOTICES.txt`, written and checked by `setup/notices.py`, carried in every installer and shown under Help > About FormTxt.
+
 | Component | Licence | Use |
 | --- | --- | --- |
 | @fontsource/inter (Inter typeface by Rasmus Andersson) | SIL Open Font License 1.1 | interface and document font |
@@ -50,7 +52,8 @@ FormTxt. Copyright 2026 NodeAgentc, Inc. Licensed under the Apache License 2.0 (
 | PaddleOCR PP-OCRv3 detection and recognition and the v2.0 direction models (ONNX, inside rapidocr-onnxruntime) | Apache-2.0 | OCR models, engine only |
 | Libraries inside the opencv-python wheel | Linux: Qt 5.15 (LGPL-3.0) and FFmpeg (libavcodec, libavformat, libavutil, libswscale, libswresample and the rest, LGPL-2.1-or-later) as separate shared libraries that can be replaced, with libvpx, libaom, OpenBLAS, OpenSSL 1.1.1 and libpng under their own permissive licences, and libgfortran and libquadmath (GPL-3.0 with the GCC Runtime Library Exception). Windows: opencv's own LGPL FFmpeg build (`opencv_videoio_ffmpeg`). macOS: the binary wheel carries GPL FFmpeg parts (libx264, libx265, rubberband, vidstab, postproc), so macOS builds install opencv from source without FFmpeg and `setup/freeze_backend` stops if any of those libraries reach the engine | see each project's licence; the opencv wheel's LICENSE-3RD-PARTY.txt |
 | Libraries inside the Pillow wheel | libjpeg, libpng, libtiff, libwebp, libavif, OpenJPEG, Little CMS, HarfBuzz, Brotli, zstd, xz, libxcb: permissive (see the wheel's LICENSE); FreeType 2.14.3 used under the FreeType License | Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved. |
-| Other Python packages frozen into the engine | MIT: annotated-doc, annotated-types, anyio, charset-normalizer, et-xmlfile, h11, httptools, jaraco.classes, jaraco.context, jaraco.functools, jeepney, more-itertools, pydantic-core, pyyaml, six, typing-inspection, watchfiles; MIT-0: cffi; BSD-3-Clause: click, idna, protobuf, pycparser, python-dotenv, secretstorage, websockets; Apache-2.0: flatbuffers; Apache-2.0 OR BSD-2-Clause: packaging; MIT OR Apache-2.0: uvloop; PSF-2.0: typing-extensions and the CPython runtime; cryptography's wheel bundles OpenSSL 3 (Apache-2.0) | read from the installed metadata of `backend/requirements.txt`, 2026-10-23 |
+| PyInstaller 6.22.3 bootloader (https://pyinstaller.org) | GPL-2.0-or-later with the PyInstaller bootloader exception, which allows the bootloader to be distributed with a frozen program under that program's own licence | starts the frozen engine; the rest of PyInstaller is a build tool and not shipped (`backend/requirements_desktop*.txt`) |
+| Other Python packages frozen into the engine | MIT: annotated-doc, annotated-types, anyio, charset-normalizer, et-xmlfile, h11, httptools, jaraco.classes, jaraco.context, jaraco.functools, jeepney, more-itertools, pydantic-core, pyyaml, six, typing-inspection, watchfiles; MIT-0: cffi; BSD-3-Clause: click, idna, protobuf, pycparser, python-dotenv, pywin32-ctypes (Windows), secretstorage, websockets; Apache-2.0: flatbuffers; Apache-2.0 OR BSD-2-Clause: packaging; MIT OR Apache-2.0: uvloop; PSF-2.0: typing-extensions and the CPython runtime; cryptography's wheel bundles OpenSSL 3 (Apache-2.0) | read from the installed metadata of `backend/requirements.txt`, 2026-10-23 |
 
 ## Desktop shell: crates under other licences
 
@@ -60,6 +63,12 @@ Tauri links these crates unedited (no `[patch]` and no vendored copy):
 | --- | --- | --- |
 | cssparser, selectors, dtoa-short, option-ext | MPL-2.0 | Tauri's HTML handling (tauri-utils); used unmodified, source at crates.io |
 | r-efi | MIT OR Apache-2.0 OR LGPL-2.1-or-later | used under MIT |
+| icu_collections, icu_locale_core, icu_normalizer, icu_normalizer_data, icu_properties, icu_properties_data, icu_provider, litemap, potential_utf, tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec, zerovec-derive; unicode-ident (with MIT OR Apache-2.0) | Unicode-3.0 | Unicode data and URL handling under Tauri |
+| alloc-no-stdlib, alloc-stdlib, brotli (with MIT); encoding_rs (with MIT OR Apache-2.0) | BSD-3-Clause | compression and text encodings in the webview layer |
+| libloading | ISC | loading system libraries |
+| foldhash, slotmap, zlib-rs | Zlib | hashing, storage and compression |
+
+Every other crate is MIT, Apache-2.0 (some with the LLVM exception), or offers one of them as a choice. `THIRD-PARTY-NOTICES.txt` holds each crate's licence files and licence expression.
 
 The Linux AppImage also carries the build machine's WebKitGTK, GTK and GLib (LGPL-2.1-or-later) as separate shared libraries. The installers carry this file and `LICENSE`.
 
