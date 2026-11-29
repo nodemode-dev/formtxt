@@ -49,6 +49,14 @@ def data_dir() -> Path:
     return _ensure(Path(raw).expanduser() if raw else Path.home() / "FormTxt")
 
 
+def from_source() -> bool:
+    return not getattr(sys, "frozen", False)
+
+
+def work_dir() -> Path:
+    return REPO_DIR if from_source() else data_dir()
+
+
 def documents_dir() -> Path:
     return _ensure(data_dir() / "Documents")
 

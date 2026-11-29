@@ -14,6 +14,11 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 - services/collab/library.py :: `_steps` · a step macro whose steps hold a person-only command is refused on save, so a macro saved and run through `collab.macro.*` cannot reach one.
 - services/collab/addins.py :: `_clean_manifest` · a `commandPrefixes` entry that is, or would match, a person-only id (`cloud.`, `view.`, `c`, `password.`) is refused, on install and when a folder's manifest is listed.
 
+## after v0.38.0 · the packaged app works in the data folder (2026-11-29)
+
+- core/config.py :: `from_source`, `work_dir` · in a frozen engine `REPO_DIR` is the folder inside the installed app (`Resources/engine` on macOS, the temporary unpack folder for one-file builds), not a repository. `work_dir` is `REPO_DIR` when run from source and the data folder otherwise.
+- services/claude_code.py :: `APP_NOTE`, `child_env`, `start`, `open_terminal`; services/terminal.py :: `open_session`, `restart`, `agent_session` · the Chat agent's folder and `CLAUDE_PROJECT_DIR`, a resumed tab's folder and a plain terminal's folder use `work_dir`. The packaged app's Chat note says the folder is the data folder and no longer asks the agent to edit FormTxt's files. The launcher folder on a terminal's PATH stays `REPO_DIR`.
+
 ## after v0.38.0 · deleting a document for good removes its history too (2026-11-29)
 
 - services/store.py :: `purge`, `empty_trash`; services/versions.py :: `forget` · Delete permanently and Empty Trash used to unlink only the `.ftxt`, leaving every saved version in `Versions/<id>/` and the activity log in `Activity/<id>.json`, so "This cannot be undone" left full copies of the text on disk. `forget` now removes the versions folder, the activity log and any key held in memory, and both trash paths call it after the file is gone (outside the store lock). PDFs in `Signing/` are named by title, not id, and stay.

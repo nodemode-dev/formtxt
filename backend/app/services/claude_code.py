@@ -21,13 +21,15 @@ INSTALL = "irm https://claude.ai/install.ps1 | iex" if sys.platform == "win32" e
 MISSING = f"Claude Code is not installed. Install it with: {INSTALL}"
 NOTE = ("You are answering in FormTxt, a document editor, inside a panel next to the page. Your working directory is the "
         "FormTxt repository. To edit the open document use the formtxt MCP server's tools; to change FormTxt's own code, edit the files.")
+APP_NOTE = ("You are answering in FormTxt, a document editor, inside a panel next to the page. Your working directory is the "
+            "FormTxt data folder. To edit the open document use the formtxt MCP server's tools.")
 PERMISSION_WAIT = 600
 LOG_KEEP = 3000
 _cache: dict = {"at": 0.0, "value": None}
 
 
 def child_env(path: str | None = None) -> dict:
-    return agent_lookup.child_env(path, front=[config.REPO_DIR], extra={"CLAUDE_PROJECT_DIR": str(config.REPO_DIR)}, shell_timeout=SHELL_WAIT)
+    return agent_lookup.child_env(path, front=[config.REPO_DIR], extra={"CLAUDE_PROJECT_DIR": str(config.work_dir())}, shell_timeout=SHELL_WAIT)
 
 
 def setting(kind: str) -> str | None:
@@ -305,7 +307,7 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
             AGENT.log.clear()
     AGENT.mode = mode
     args = [found["path"], "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode], "--append-system-prompt", NOTE]
+            "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode], "--append-system-prompt", NOTE if config.from_source() else APP_NOTE]
     conf = mcp_config()
     if port:
         args += ["--mcp-config", inapp_mcp_config(port), "--strict-mcp-config"]
@@ -322,7 +324,7 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     agents.revoke(AGENT.token)
     AGENT.token = agents.issue() if port else ""
     try:
-        proc = subprocess.Popen(agent_lookup.start_argv(args), cwd=str(config.REPO_DIR), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+        proc = subprocess.Popen(agent_lookup.start_argv(args), cwd=str(config.work_dir()), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     except OSError as exc:
         agents.revoke(AGENT.token)
         AGENT.token = ""
@@ -418,7 +420,7 @@ def open_terminal(port: int, prompt: str | None = None, resume: str | None = Non
             raise LookupError(said(found))
         path = found.path
         title = "Claude Code (from Chat)" if resume else "Claude Code"
-        folder = str(config.REPO_DIR) if resume else workdir(document_folder)
+        folder = str(config.work_dir()) if resume else workdir(document_folder)
         token = agents.issue()
         try:
             session = terminal.open_session(folder, cols, rows, title, terminal_argv(path, port, prompt, resume), terminal_env(token, path), "claude")
