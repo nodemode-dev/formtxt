@@ -1,3 +1,4 @@
+import { personOnly } from '../../../automation/person-only';
 import { type CommandRegistry, commands } from '../../../engine/registry';
 import { api } from '../../../io/api';
 import { Dialog } from '../../../ui/dialog';
@@ -37,7 +38,7 @@ function wrapRun(): void {
     depth++;
     try {
       const out = await rawRun(id, params);
-      if (outer && recording && !SKIP.some((p) => id === p || id.startsWith(p))) {
+      if (outer && recording && !personOnly(id) && !SKIP.some((p) => id === p || id.startsWith(p))) {
         recording.push({ cmd: id, params: clone(params) });
         setText(pill?.querySelector('.ft-macro-count') ?? null, `${recording.length} step${recording.length === 1 ? '' : 's'}`);
       }
@@ -83,6 +84,8 @@ export async function runMacro(m: Macro): Promise<number> {
       await runSandboxed(ed, m.code, { read: true, write: true, display: true, prefixes: SCRIPT_PREFIXES }, { run: rawRun, show: (t) => toast(t) });
       return 1;
     }
+    const held = m.steps.findIndex((s) => personOnly(s.cmd));
+    if (held >= 0) throw new Error(`Step ${held + 1} (${m.steps[held].cmd}) is only run by you from the menus, so a macro cannot run it.`);
     let n = 0;
     for (const s of m.steps) {
       try { await rawRun(s.cmd, s.params); } catch (e) { throw new Error(`Step ${n + 1} (${s.cmd}) failed: ${message(e)}`); }

@@ -15,7 +15,7 @@ FormTxt runs on this computer as an engine (127.0.0.1:8210) with a window. The e
 | `describe_command` | One command with its parameters |
 | `run_command` | Runs `id` with `params` in the open window, on the open document. The person sees it happen and Undo reverses it |
 
-Commands with `"windowOnly": true` (the terminal, Claude Code and chat commands such as `view.terminal` and `agent.chat`, and `cloud.set`) are the person's own: `run_command` refuses them. Do not retry them.
+Commands with `"windowOnly": true` (the terminal, Claude Code and chat commands such as `view.terminal` and `agent.chat`, `cloud.set`, `password.set` and `password.remove`) are the person's own: `run_command` refuses them, and a macro or add-in cannot run them either. Do not retry them.
 
 ## The loop
 

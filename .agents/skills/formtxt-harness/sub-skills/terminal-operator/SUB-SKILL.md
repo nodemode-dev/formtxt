@@ -24,7 +24,7 @@ FormTxt's terminal dock follows the Form family standard set by formvis: the eng
 
 1. Process control lives in the engine or the Tauri shell, never in page code; the page talks to `/api` only.
 2. A PTY endpoint is code execution: every route and socket passes `origin_ok` behind `LocalGuard` (loopback Host, known Origin). Keep it that way for anything new.
-3. The dock commands (`view.terminal`, `view.newTerminal`, `agent.claudeCode`, `agent.chat`) stay window-only. A new dock command needs its id added to `WINDOW_ONLY` in `routers/mcp.py`.
+3. The dock commands (`view.terminal`, `view.newTerminal`, `agent.claudeCode`, `agent.chat`) stay window-only. A new dock command needs its id added to `PERSON_ONLY` in `services/person_only.py` and in `frontend/src/automation/person-only.ts` (`WINDOW_ONLY` in `routers/mcp.py` reads it, and macros and add-ins refuse the same ids).
 4. Never put the in-app token in argv, a file or a log; never auto-approve an outside agent's consent or a Chat permission card for the person.
 5. Lifecycle: every child ends when the engine stops (`close_all`, `claude_code.stop`); never leave orphans.
 6. Windows: `pywinpty` (ConPTY) behind the same `PtyProcess` name; every launcher line has its `formtxt.bat` twin.

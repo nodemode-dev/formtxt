@@ -10,12 +10,12 @@ from fastapi.responses import JSONResponse
 
 from app.core import config
 from app.routers import commands
-from app.services import agents, bridge
+from app.services import agents, bridge, person_only
 
 router = APIRouter()
 
 SUPPORTED = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-WINDOW_ONLY = ("view.terminal", "view.newterminal", "agent.claudecode", "agent.chat", "terminal.", "claudecode.", "chat.", "cloud.set")
+WINDOW_ONLY = person_only.PERSON_ONLY
 CONSENT_SECONDS = 180
 DECLINE_SECONDS = 600
 MAX_BODY = 8 * 1024 * 1024
@@ -37,7 +37,7 @@ TOOLS = [
     {"name": "describe_command", "description": "Describe one command and its parameters.", "inputSchema": ID_SCHEMA,
      "annotations": {"readOnlyHint": True}},
     {"name": "run_command",
-     "description": "Run one command by id with params in the open FormTxt window, on the document the person has open; they see it happen and Undo reverses it. The first run asks the person, in the window, to allow outside agents. The terminal, Claude Code and chat commands, and the cloud storage setting, are the person's own and are refused.",
+     "description": "Run one command by id with params in the open FormTxt window, on the document the person has open; they see it happen and Undo reverses it. The first run asks the person, in the window, to allow outside agents. The terminal, Claude Code and chat commands, the cloud storage setting and setting or removing a document password are the person's own and are refused.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "params": {"type": "object"}}, "required": ["id"]},
      "annotations": {"readOnlyHint": False}},
 ]
@@ -52,7 +52,7 @@ def text_result(value: Any, error: bool = False) -> dict:
 
 
 def window_only(cid: str) -> bool:
-    return cid.strip().lower().startswith(WINDOW_ONLY)
+    return person_only.person_only(cid)
 
 
 def remember(client: str) -> str:

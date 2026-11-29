@@ -7,6 +7,13 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 
 ---
 
+## after v0.38.0 · commands only the person runs stay out of macros and add-ins (2026-11-29)
+
+- services/person_only.py :: `PERSON_ONLY`, `person_only`, `reaches_person_only` · one list of the commands only the person runs from the window: the dock ids, `cloud.set`, and now `password.set` and `password.remove`, since setting a password also re-encrypts every saved version and Undo cannot take it back. `password.status` stays open to agents. The window holds the same list in `frontend/src/automation/person-only.ts`; `tests/test_person_only.py` checks the two match.
+- routers/mcp.py :: `WINDOW_ONLY`, `window_only` · read the shared list, so `run_command` refuses the password commands too and the tool description says so.
+- services/collab/library.py :: `_steps` · a step macro whose steps hold a person-only command is refused on save, so a macro saved and run through `collab.macro.*` cannot reach one.
+- services/collab/addins.py :: `_clean_manifest` · a `commandPrefixes` entry that is, or would match, a person-only id (`cloud.`, `view.`, `c`, `password.`) is refused, on install and when a folder's manifest is listed.
+
 ## after v0.36.0 · the Windows engine is built with no console window unless FORMTXT_ENGINE_WINDOWED is 0 (2026-11-20)
 
 - setup/freeze_backend :: the line after `FORMTXT_PYI_ARCH`; setup/freeze_backend.bat :: the two lines before the PyInstaller line and `%WINDOWED%` in it · by the owner's decision for every app of the family, a Windows build gives PyInstaller `--noconsole`, as FormWeb's does, unless `FORMTXT_ENGINE_WINDOWED=0`. FormTxt had no switch before; this is the family's name for it, on by default. On macOS and Linux the variable does nothing. The shell reads the engine's address and key from its pipes, which a window program still has when its parent gives them.
