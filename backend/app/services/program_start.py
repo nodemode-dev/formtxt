@@ -41,15 +41,21 @@ def shim_target(path: str, env: dict | None = None) -> list[str] | None:
     return [node, str(target)] if node else None
 
 
+def _quoted(word: str) -> bool:
+    return not word or " " in word or "\t" in word
+
+
 def check_cmd_words(words: list[str]) -> None:
-    for word in words:
+    lead = bool(words) and _quoted(words[0])
+    for at, word in enumerate(words):
         if CONTROL.search(word):
             raise UnsafeArgument("A program started through the Windows command interpreter cannot take a line break or control character in its arguments.")
         if "%" in word or '"' in word:
             raise UnsafeArgument("A program started through the Windows command interpreter cannot take % or a double quote in its arguments.")
-        quoted = not word or " " in word or "\t" in word
-        if not quoted and CMD_SPECIAL.intersection(word):
+        if not _quoted(word) and CMD_SPECIAL.intersection(word):
             raise UnsafeArgument("A program started through the Windows command interpreter cannot take & | < > ^ ( ) or ! in an argument without a space.")
+        if at and lead and _quoted(word):
+            raise UnsafeArgument("A program in a folder with a space in its name, started through the Windows command interpreter, cannot take an empty argument or one with a space.")
 
 
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:

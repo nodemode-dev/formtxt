@@ -65,3 +65,20 @@ def test_an_unsafe_start_is_an_os_error_the_routes_already_answer():
 def test_off_windows_the_start_is_the_finders_own(tmp_path):
     argv = program_start.start_argv(["/bin/tool", "a&b"], {"SHELL": "/bin/sh"}, "linux")
     assert argv == ["/bin/sh", "-l", "-c", "exec /bin/tool 'a&b'"]
+
+
+@pytest.mark.parametrize("word", ["a & b", "two words", ""])
+def test_a_shim_in_a_folder_with_a_space_left_to_the_command_interpreter_refuses_a_word_it_would_quote(tmp_path, word):
+    folder = tmp_path / "with space"
+    folder.mkdir()
+    shim = _shim(folder, "@echo off\r\n", None)
+    with pytest.raises(program_start.UnsafeArgument):
+        program_start.start_argv([str(shim), "--version", word], {"PATH": ""}, "win32")
+
+
+def test_a_shim_in_a_folder_with_a_space_left_to_the_command_interpreter_takes_plain_words(tmp_path):
+    folder = tmp_path / "with space"
+    folder.mkdir()
+    shim = _shim(folder, "@echo off\r\n", None)
+    argv = program_start.start_argv([str(shim), "--version", "-p"], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
+    assert argv == ["cmd.exe", "/c", str(shim), "--version", "-p"]
