@@ -78,3 +78,36 @@ def test_a_failed_write_leaves_the_saved_file_intact(client, monkeypatch):
     except OSError:
         pass
     assert path.read_bytes() == before
+
+
+def _kept(doc_id):
+    from app.core import config
+
+    return (config.data_dir() / "Versions" / doc_id).exists(), (config.data_dir() / "Activity" / f"{doc_id}.json").exists()
+
+
+def _with_history(client, title):
+    from app.services import versions
+
+    doc = client.post("/api/documents", json={"title": title}).json()
+    assert client.post(f"/api/versions/{doc['id']}/name", json={"name": "Kept"}).status_code == 200
+    versions.log(doc["id"], "edit", doc=doc)
+    assert _kept(doc["id"]) == (True, True)
+    assert client.delete(f"/api/documents/{doc['id']}").status_code == 200
+    return doc["id"]
+
+
+def test_deleting_a_document_for_good_also_removes_its_versions_and_activity(client):
+    doc_id = _with_history(client, "Gone for good")
+    assert _kept(doc_id) == (True, True)
+    assert client.delete(f"/api/documents/trash/{doc_id}").status_code == 200
+    assert _kept(doc_id) == (False, False)
+
+
+def test_emptying_the_trash_also_removes_every_versions_and_activity_folder(client):
+    first, second = _with_history(client, "Emptied one"), _with_history(client, "Emptied two")
+    kept = client.post("/api/documents", json={"title": "Still here"}).json()
+    assert client.post(f"/api/versions/{kept['id']}/name", json={"name": "Stay"}).status_code == 200
+    assert client.delete("/api/documents/trash").status_code == 200
+    assert _kept(first) == (False, False) and _kept(second) == (False, False)
+    assert _kept(kept["id"])[0]

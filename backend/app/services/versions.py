@@ -579,6 +579,9 @@ def reseal_versions(doc_id: str, key: tuple[bytes, bytes, int] | None) -> None:
 
 def forget(doc_id: str) -> None:
     shutil.rmtree(config.data_dir() / "Versions" / doc_id, ignore_errors=True)
+    with _lock:
+        (config.data_dir() / "Activity" / f"{doc_id}.json").unlink(missing_ok=True)
+    vault.forget(doc_id)
 
 
 def _para_texts(doc: dict) -> dict[str, str]:

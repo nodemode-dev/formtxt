@@ -14,6 +14,10 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 - services/collab/library.py :: `_steps` · a step macro whose steps hold a person-only command is refused on save, so a macro saved and run through `collab.macro.*` cannot reach one.
 - services/collab/addins.py :: `_clean_manifest` · a `commandPrefixes` entry that is, or would match, a person-only id (`cloud.`, `view.`, `c`, `password.`) is refused, on install and when a folder's manifest is listed.
 
+## after v0.38.0 · deleting a document for good removes its history too (2026-11-29)
+
+- services/store.py :: `purge`, `empty_trash`; services/versions.py :: `forget` · Delete permanently and Empty Trash used to unlink only the `.ftxt`, leaving every saved version in `Versions/<id>/` and the activity log in `Activity/<id>.json`, so "This cannot be undone" left full copies of the text on disk. `forget` now removes the versions folder, the activity log and any key held in memory, and both trash paths call it after the file is gone (outside the store lock). PDFs in `Signing/` are named by title, not id, and stay.
+
 ## after v0.36.0 · the Windows engine is built with no console window unless FORMTXT_ENGINE_WINDOWED is 0 (2026-11-20)
 
 - setup/freeze_backend :: the line after `FORMTXT_PYI_ARCH`; setup/freeze_backend.bat :: the two lines before the PyInstaller line and `%WINDOWED%` in it · by the owner's decision for every app of the family, a Windows build gives PyInstaller `--noconsole`, as FormWeb's does, unless `FORMTXT_ENGINE_WINDOWED=0`. FormTxt had no switch before; this is the family's name for it, on by default. On macOS and Linux the variable does nothing. The shell reads the engine's address and key from its pipes, which a window program still has when its parent gives them.
