@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.38.1 · 2026-11-29
+
+Fixes; nothing new.
+
+- Step macros and add-ins can no longer run the commands that only you run from the window: the terminal and agent panel, cloud storage, and setting or removing a document's password. A macro saved earlier that holds one of them does not run. Outside agents are now also refused setting or removing a document's password, as they already were for the other commands only you run.
+- Delete Permanently and Empty Trash now also remove the document's saved versions and its activity log.
+- Changing a document's password replaces each saved version whole, and removing a document's versions waits for any version being saved.
+- The desktop app keeps its engine on the same port between launches, so recovery copies and preferences kept in the window are found again after a restart.
+- In the packaged app, Chat, a resumed agent tab and a plain terminal start in the FormTxt data folder, not inside the installed app folder.
+- Windows: agent programs installed through npm start directly, without the command interpreter, where their launcher names the program. When a start still goes through the command interpreter, an argument holding a control character, a double quote or one of `& | < > ^ ( ) ! %` is refused, and the message suggests standard input or a file for long text.
+
 ## 0.38.0 · 2026-11-20
 
 - FormTxt now uses the form family's shared design values, as FormVis does: muted text such as labels, hints and the status bar is the family's grey in Studio Dark, in the light theme and in the 16 other themes that had their own, window shadows match the family's in dark and light, and the interface font is the system's own (San Francisco on macOS, Segoe UI on Windows) with Inter after it. The accent, the text size, the document page and its fonts are unchanged.
