@@ -17,6 +17,7 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 ## after v0.38.0 · deleting a document for good removes its history too (2026-11-29)
 
 - services/store.py :: `purge`, `empty_trash`; services/versions.py :: `forget` · Delete permanently and Empty Trash used to unlink only the `.ftxt`, leaving every saved version in `Versions/<id>/` and the activity log in `Activity/<id>.json`, so "This cannot be undone" left full copies of the text on disk. `forget` now removes the versions folder, the activity log and any key held in memory, and both trash paths call it after the file is gone (outside the store lock). PDFs in `Signing/` are named by title, not id, and stay.
+- services/versions.py :: `reseal_versions` · each version is written to `<id>.tmp` and moved over the old file, so a stop halfway through setting or removing a password never leaves a version half written.
 
 ## after v0.36.0 · the Windows engine is built with no console window unless FORMTXT_ENGINE_WINDOWED is 0 (2026-11-20)
 

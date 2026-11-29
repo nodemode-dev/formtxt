@@ -572,7 +572,9 @@ def reseal_versions(doc_id: str, key: tuple[bytes, bytes, int] | None) -> None:
                 if key:
                     doc = json.loads(zipfile.ZipFile(io.BytesIO(plain)).read("document.json").decode("utf-8"))
                     plain = vault.seal(plain, doc, key)
-                path.write_bytes(plain)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_bytes(plain)
+                tmp.replace(path)
             except Exception:
                 continue
 
