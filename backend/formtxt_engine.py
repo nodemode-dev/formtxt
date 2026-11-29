@@ -63,6 +63,45 @@ def watch_shell(data, shell: int) -> None:
     startup.watch(shell, leave)
 
 
+PORT_FILE = "window-port.json"
+
+
+def _bind(port: int) -> int:
+    import socket
+
+    with socket.socket() as probe:
+        if os.name != "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(("127.0.0.1", port))
+        return probe.getsockname()[1]
+
+
+def pick_port(data) -> int:
+    from pathlib import Path
+
+    path = Path(data) / PORT_FILE
+    try:
+        last = int(json.loads(path.read_text(encoding="utf-8"))["port"])
+    except (OSError, ValueError, KeyError, TypeError):
+        last = 0
+    port = 0
+    if 1024 <= last <= 65535:
+        try:
+            port = _bind(last)
+        except OSError:
+            port = 0
+    if not port:
+        port = _bind(0)
+    if port != last:
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"port": port}), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            pass
+    return port
+
+
 def serve() -> int:
     import logging
     from pathlib import Path
@@ -106,11 +145,7 @@ def serve() -> int:
     if len(sys.argv) > 1 and sys.argv[1].isdigit():
         port = int(sys.argv[1])
     if port == 0:
-        import socket
-
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
+        port = pick_port(data)
     os.environ["FORMTXT_ENGINE_PORT"] = str(port)
     from app.core import window_key
 

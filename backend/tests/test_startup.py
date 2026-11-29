@@ -230,3 +230,19 @@ def test_a_frozen_engine_started_alone_with_no_app_near_it_says_so_and_serves_no
     assert done.returncode == 4
     assert "serves nothing on its own" in done.stderr
     assert not (data / "engine.lock").exists()
+
+
+def test_the_desktop_engine_keeps_its_port_between_launches_so_the_window_keeps_its_saved_state(tmp_path):
+    import formtxt_engine
+
+    first = formtxt_engine.pick_port(tmp_path)
+    assert json.loads((tmp_path / formtxt_engine.PORT_FILE).read_text(encoding="utf-8")) == {"port": first}
+    assert formtxt_engine.pick_port(tmp_path) == first
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", first))
+        held.listen()
+        moved = formtxt_engine.pick_port(tmp_path)
+    assert moved != first
+    assert formtxt_engine.pick_port(tmp_path) == moved
+    (tmp_path / formtxt_engine.PORT_FILE).write_text("not json", encoding="utf-8")
+    assert formtxt_engine.pick_port(tmp_path) > 0
