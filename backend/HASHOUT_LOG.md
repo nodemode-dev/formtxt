@@ -14,6 +14,11 @@ Last updated: 2026-11-19 · v0.36.0: one engine per data folder, the engine's lo
 - services/collab/library.py :: `_steps` · a step macro whose steps hold a person-only command is refused on save, so a macro saved and run through `collab.macro.*` cannot reach one.
 - services/collab/addins.py :: `_clean_manifest` · a `commandPrefixes` entry that is, or would match, a person-only id (`cloud.`, `view.`, `c`, `password.`) is refused, on install and when a folder's manifest is listed.
 
+## after v0.38.0 · agent programs on Windows start without the command interpreter where they can (2026-11-29)
+
+- services/program_start.py (new) :: `start_argv`, `shim_target`, `check_cmd_words`, `UnsafeArgument` · FormTxt's own step in front of the shared finder's `start_argv`, which stays byte for byte as recorded (VERSION 1.0.1). On Windows a `.cmd` or `.bat` program is first read as an npm shim: its last `"%dp0%\...\x.js" %*` (or `.exe`) target is run directly, a script with the `node.exe` beside the shim or `node` on PATH, so the prompt, the system note and the MCP config reach the program as they are. Only when the shim names no target does the start go through `cmd.exe /c`, and then every word is refused that has a control character (a line break included), `%` or a double quote, or one of `& | < > ^ ( ) !` in a word without a space or tab (`list2cmdline` quotes only those). `UnsafeArgument` is an `OSError`, so the Chat start and the tab routes answer it as a start that failed.
+- services/claude_code.py :: `start`, `terminal_argv`; services/agent_programs.py :: `open_terminal` · start through `program_start.start_argv`. The finder's `--version` and `auth status` checks still use the finder's own start, with no words from the person. The same change belongs in the shared finder's next version.
+
 ## after v0.38.0 · the packaged app works in the data folder (2026-11-29)
 
 - core/config.py :: `from_source`, `work_dir` · in a frozen engine `REPO_DIR` is the folder inside the installed app (`Resources/engine` on macOS, the temporary unpack folder for one-file builds), not a repository. `work_dir` is `REPO_DIR` when run from source and the data folder otherwise.
