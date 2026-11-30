@@ -31,7 +31,7 @@
   "bundle": {
     "active": true,
     "externalBin": ["binaries/formtxt-engine"],
-    "resources": { "../LICENSE": "LICENSE", "../NOTICE.md": "NOTICE.md" },
+    "resources": { "../LICENSE": "LICENSE", "../NOTICE.md": "NOTICE.md", "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt" },
     "category": "Productivity",
     "shortDescription": "Documents",
     "copyright": "Copyright 2026 nodemode-ai.",

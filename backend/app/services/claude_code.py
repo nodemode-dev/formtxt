@@ -8,7 +8,7 @@ import threading
 import time
 
 from app.core import config
-from app.services import agent_lookup, agents, program_start, terminal
+from app.services import agent_lookup, agents, terminal
 
 log = logging.getLogger("formtxt.claude_code")
 KEEP_ENV = agent_lookup.KEEP_ENV
@@ -324,7 +324,7 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     agents.revoke(AGENT.token)
     AGENT.token = agents.issue() if port else ""
     try:
-        proc = subprocess.Popen(program_start.start_argv(args), cwd=str(config.work_dir()), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+        proc = subprocess.Popen(agent_lookup.start_argv(args), cwd=str(config.work_dir()), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     except OSError as exc:
         agents.revoke(AGENT.token)
         AGENT.token = ""
@@ -400,7 +400,7 @@ def terminal_argv(path: str, port: int, prompt: str | None, resume: str | None) 
         cmd += ["--strict-mcp-config", "--resume", resume]
     if prompt:
         cmd += ["--", prompt]
-    return program_start.start_argv(cmd)
+    return agent_lookup.start_argv(cmd)
 
 
 def workdir(document_folder: str | None = None) -> str:

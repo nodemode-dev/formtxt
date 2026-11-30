@@ -9,6 +9,7 @@ import { Dialog } from '../ui/dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
+import { thirdPartyNotices } from '../ui/notices';
 import { cmdStateChanged, setCmdState } from '../ui/shell/cmd';
 import { VERSION } from '../version';
 import { cleanChip, schema } from './schema';
@@ -951,7 +952,7 @@ export function registerWordCommands(reg: CommandRegistry, ed: DocEditor): void 
   const aboutDialog = lazy(() => {
     const d = new Dialog('About FormTxt', 440);
     const text = el('<div></div>');
-    d.body.append(el(`<div class="ft-wc-about-logo">${brandMark(64, 'FormTxt')}</div>`), text);
+    d.body.append(el(`<div class="ft-wc-about-logo">${brandMark(64, 'FormTxt')}</div>`), text, thirdPartyNotices());
     d.button('Close', 'primary', () => d.close());
     return { d, text };
   });

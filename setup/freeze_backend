@@ -35,6 +35,7 @@ pyinstaller --noconfirm --clean "$mode" --name formtxt-engine \
   --add-data "$FORMTXT_ROOT/frontend/node_modules/@fontsource${sep}fonts" \
   --add-data "$FORMTXT_ROOT/frontend/node_modules/wordnet-db/dict${sep}wordnet" \
   --add-data "$FORMTXT_ROOT/backend/app/services/proofing/data${sep}app/services/proofing/data" \
+  --add-data "$FORMTXT_ROOT/THIRD-PARTY-NOTICES.txt${sep}." \
   --collect-submodules app --collect-submodules uvicorn \
   --collect-all docx --collect-submodules reportlab --collect-all pdfplumber --collect-all pypdfium2 \
   --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-data openpyxl \
