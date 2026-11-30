@@ -793,6 +793,20 @@ The owner's trademark plan (rename table approved 2026-10-23) takes Microsoft's 
 - logged: v0.28.0 · 2026-10-21
 - Ported unchanged from formvis 1.96.4 so the family opens the same way: splash at least 2.6 s, main window concealed (alpha 0 on macOS, because a hidden web view stops animation frames) until the page calls app_ready two frames after app-ready, 20 s fallback.
 
+### shell · bar menus and their submenus: three-quarter cap, never above the bar
+- refers-to: src/ui/shell/menu.ts :: MENU_SHARE, MENU_PAD, menuCap, PopupMenu.floor, PopupMenu.openAt (the `below` path), PopupMenu.openBeside
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 (FormVis 2.8.3). Bar menus (`MenuBar.open`) and the ribbon's split-button menus (`Ribbon.openMenu`) already opened at `y` under their button with no flip, but the cap was the room left below with a 160 px minimum, so in a short window the minimum pushed the menu past the bottom, and nothing kept it to three quarters of the window. Submenus clamped their top to 4 px from the window top, so a long submenu could sit over the menu bar. Now the `below` path stores `floor = y` and caps at `menuCap(y)` (at most 75% of `innerHeight` and never past `innerHeight - y - 4`); `openBeside` reads the root menu's floor, sets `menuCap(floor)` before measuring and never places the submenu above the floor. Both are set while the panel is `visibility: hidden`, so it never paints at the wrong size or place. `MenuBar` already closes on `resize`.
+- Removed:
+
+```ts
+const MIN_DROP = 160;
+this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - y - 8)}px` : '';
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
 ## src/editor/word-commands.ts {#word-commands}
 
 ### word-commands · marks without layout change
