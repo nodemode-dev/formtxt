@@ -807,6 +807,12 @@ const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
 const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
 ```
 
+### shell · the more-below hint
+- refers-to: src/ui/shell/menu.ts :: menuCard, showMore, PopupMenu.list, PopupMenu constructor, setItems, showSub, openAt, openBeside; src/ui/icons.ts :: menuMore; styles/ribbon.css :: .ft-pm-card, .ft-pm-list, .ft-pm-more, --pm-more
+- kind: rationale
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 rule 8 (FormVis 2.8.4). A menu cut off by its cap fades its bottom rows into the card and shows a 56 by 12 pill with a thin down chevron, 6 px above the bottom, while rows remain below; at the last row both go in 160 ms, and come back over 490 ms when scrolled up. The rows now live in `.ft-pm-list` inside the card (`menuCard()`), because a mask on the card itself would fade its border and shadow too; the mask is on the list, the pill is the card's last child, `max-height` stays on the card. Every row append, the clear in `setItems`, `subTop` and each `scrollTop = 0` moved from the panel to the list; the scroll listener moved with them and also calls `showMore`. `openAt` and `openBeside` call `showMore(panel, list, true)` while the card is still `visibility: hidden`: `no-fade` turns the transitions off, `has-more` is set, a style read commits it, and `no-fade` comes off, so the hint is in place on the first painted frame and never fades in on opening. `--pm-more` is a registered `@property` so the mask animates; where an engine lacks it, the fade switches without animating. `scroll-padding-block-end` keeps an arrowed-to row out of the fade. The card's look is unchanged; the pill uses `--glass-bg`, `--glass-border` and `--text-secondary`. `.ft-pm-card` scopes the flex card, because the ribbon's `BMenu` (`controls-b/kit.ts`) also wears `.ft-popm` with its rows on the panel and still scrolls the panel. The chevron is `menuMore` in `icons.ts` (viewBox 12 by 8, stroke 1.5), drawn through `icon('menuMore', 12)`, whose square box centres it. Nothing outside `menu.ts` reads the panel's children or `scrollTop`.
+
 ## src/editor/word-commands.ts {#word-commands}
 
 ### word-commands · marks without layout change

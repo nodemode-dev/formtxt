@@ -86,6 +86,7 @@ export const ICONS: Record<string, string> = {
   tableProps: L('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M9.5 9.5v10"/><circle cx="15" cy="14.5" r="2"/>'),
   chevronUp: L('<path d="M6 15l6-6 6 6"/>'),
   chevronDown: L('<path d="M6 9l6 6 6-6"/>'),
+  menuMore: '<svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   split: L('<rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M4.5 12h15M8 7h8M8 16h6"/>'),
 };
 
