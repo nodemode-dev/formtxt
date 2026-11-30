@@ -2,8 +2,8 @@
 
 Living log of comment content, rationale and removed code for the frontend. Source files stay comment-free; read this first, then edit surgically.
 
-Current build version: v0.38.1
-Last updated: 2026-11-20 · after v0.36.0: Preferences' sentence on outside agents names all four agent programs (entry below, headed "after v0.36.0"). Before: 2026-11-19 · v0.36.0 has no change in the frontend; the engine's start and stop are in the backend log. Before: 2026-11-19 · v0.35.0: the family's dock module 2.2.0 with Antigravity as the fourth agent tab, and the finder's sentences read as a missing program (entries below, headed "after v0.34.0" as they were written); the three browser demo pages were not rebuilt, so they still say 0.32.0 and carry the old dock. Before: 2026-11-19 · v0.34.0: the family's terminal dock at the bottom or the right, its question about outside agents, Block all agents, database merge data, repeating rows, groups and totals, report run (entries below, headed "v0.34.0, not released yet" as they were written); the three browser demo pages were not rebuilt, so they still say 0.32.0 and carry the old dock. Before: 2026-11-17 · v0.33.0: AMOLED Black, a true-black theme, and Dark Page at full inversion under it (entries below); the three browser demo pages were not rebuilt, so they still say 0.32.0 and do not offer the theme. Before: 2026-11-14 · v0.32.1 has no change in the window; the macOS freeze fix is in the backend log, and the three browser demo pages were not rebuilt, so they still say 0.32.0. Before: 2026-11-13 · v0.32.0: Read and Focus mode show the document again, the sparkle ban covers insertable icons and emoji, the inline mark in the title bar and About, browser demo pages (entries below). Before: 2026-11-13 · the v0.31.0 family release pass: Home, the terminal dock with Claude Code, demos, no sparkle icon (entries below). Before: 2026-11-13 · the v0.30.8 review fixes, second pass.
+Current build version: v0.39.0
+Last updated: 2026-11-30 · v0.39.0: menus keep under the menu bar, take a three-quarter cap and show the more-below hint, bar, ribbon and right-click menus alike (entries in [shell](#shell) and [editor](#editor)); the three browser demo pages are rebuilt and carry 0.39.0. Before: 2026-11-20 · after v0.36.0: Preferences' sentence on outside agents names all four agent programs (entry below, headed "after v0.36.0"). Before: 2026-11-19 · v0.36.0 has no change in the frontend; the engine's start and stop are in the backend log. Before: 2026-11-19 · v0.35.0: the family's dock module 2.2.0 with Antigravity as the fourth agent tab, and the finder's sentences read as a missing program (entries below, headed "after v0.34.0" as they were written); the three browser demo pages were not rebuilt, so they still say 0.32.0 and carry the old dock. Before: 2026-11-19 · v0.34.0: the family's terminal dock at the bottom or the right, its question about outside agents, Block all agents, database merge data, repeating rows, groups and totals, report run (entries below, headed "v0.34.0, not released yet" as they were written); the three browser demo pages were not rebuilt, so they still say 0.32.0 and carry the old dock. Before: 2026-11-17 · v0.33.0: AMOLED Black, a true-black theme, and Dark Page at full inversion under it (entries below); the three browser demo pages were not rebuilt, so they still say 0.32.0 and do not offer the theme. Before: 2026-11-14 · v0.32.1 has no change in the window; the macOS freeze fix is in the backend log, and the three browser demo pages were not rebuilt, so they still say 0.32.0. Before: 2026-11-13 · v0.32.0: Read and Focus mode show the document again, the sparkle ban covers insertable icons and emoji, the inline mark in the title bar and About, browser demo pages (entries below). Before: 2026-11-13 · the v0.31.0 family release pass: Home, the terminal dock with Claude Code, demos, no sparkle icon (entries below). Before: 2026-11-13 · the v0.30.8 review fixes, second pass.
 
 - after v0.38.0 (third-party notices). `ui/notices.ts` (new) :: `thirdPartyNotices`; `editor/word-commands.ts` :: the About FormTxt dialog; `styles/word-commands.css` :: `.ft-wc-notices`, `.ft-wc-notices-text` · Help > About FormTxt ends with a closed Third-party notices section that shows `THIRD-PARTY-NOTICES.txt` as the engine serves it (`GET /api/notices`). The text is fetched the first time the section opens, not with the dialog, because it is about 1.6 MB. The box has a fixed 240 px height from the start and scrolls inside itself, so the text arriving moves nothing; a failed fetch says so in the same box and is asked again on the next opening.
 
@@ -629,6 +629,17 @@ The owner's trademark plan (rename table approved 2026-10-23) takes Microsoft's 
 - logged: v0.24.0 · 2026-10-21
 - The lower pane is a second EditorView with its own state (own selection and scroll) over the same document, shown as draft view without pagination. The two docs are kept identical by forwarding steps: an edit in the pane is applied there (with anything its table plugins append), then its steps are dispatched to the main view marked `fromSplit`, so history, saving, fields and pagination all run in one place; every transaction the main view applies, including appended ones such as new block ids, is forwarded back except the one that came from the pane. A step that fails to apply reseeds the pane from the main doc, as do loading a document and switching tabs. Undo and redo in the pane run the main view's history. The pane has no chip menu, collapse or find plugins, so those stay main-pane features. Main paragraphs are patched, not recreated, while typing in the pane (0 block removals under 4x CPU).
 
+### tables · the cell menu keeps under the menu bar
+- refers-to: src/editor/register.ts :: the table cell `contextmenu` listener and its `.ft-menu` (`menu`, `menuList`); styles/ribbon.css :: .ft-menu > .ft-pm-list
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 section 3b. The right-click menu on a table cell (18 entries, about 464 px) had no cap at all and clamped its top to 4 px from the window top, so in a short window it covered the menu bar and ran off the bottom. Its rows now live in a `.ft-pm-list` inside the card with the shared pill (`moreHint()` from `ui/shell/menu.ts`), built once; on each opening it takes `barFloor()` and `menuCap(floor)` while hidden, keeps its pointer-corner placement but never goes above the floor, and sets the hint with `showMore(menu, menuList, true)` before it shows. It closes on `resize`, so the cap never goes stale. `.ft-menu` is already a flex column; the list is a grid so the buttons keep their full width and 30 px height. The card's look is unchanged.
+- Removed:
+
+```ts
+menu.style.top = `${Math.round(Math.max(4, Math.min(e.clientY, window.innerHeight - h - 4)))}px`;
+```
+
 ## index.html {#index}
 
 ### index · theme before first paint
@@ -792,6 +803,50 @@ The owner's trademark plan (rename table approved 2026-10-23) takes Microsoft's 
 - kind: rationale
 - logged: v0.28.0 · 2026-10-21
 - Ported unchanged from formvis 1.96.4 so the family opens the same way: splash at least 2.6 s, main window concealed (alpha 0 on macOS, because a hidden web view stops animation frames) until the page calls app_ready two frames after app-ready, 20 s fallback.
+
+### shell · bar menus and their submenus: three-quarter cap, never above the bar
+- refers-to: src/ui/shell/menu.ts :: MENU_SHARE, MENU_PAD, menuCap, PopupMenu.floor, PopupMenu.openAt (the `below` path), PopupMenu.openBeside
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 (FormVis 2.8.3). Bar menus (`MenuBar.open`) and the ribbon's split-button menus (`Ribbon.openMenu`) already opened at `y` under their button with no flip, but the cap was the room left below with a 160 px minimum, so in a short window the minimum pushed the menu past the bottom, and nothing kept it to three quarters of the window. Submenus clamped their top to 4 px from the window top, so a long submenu could sit over the menu bar. Now the `below` path stores `floor = y` and caps at `menuCap(y)` (at most 75% of `innerHeight` and never past `innerHeight - y - 4`); `openBeside` reads the root menu's floor, sets `menuCap(floor)` before measuring and never places the submenu above the floor. Both are set while the panel is `visibility: hidden`, so it never paints at the wrong size or place. `MenuBar` already closes on `resize`.
+- Removed:
+
+```ts
+const MIN_DROP = 160;
+this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - y - 8)}px` : '';
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
+### shell · the more-below hint
+- refers-to: src/ui/shell/menu.ts :: menuCard, showMore, PopupMenu.list, PopupMenu constructor, setItems, showSub, openAt, openBeside; src/ui/icons.ts :: menuMore; styles/ribbon.css :: .ft-pm-card, .ft-pm-list, .ft-pm-more, --pm-more
+- kind: rationale
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 rule 8 (FormVis 2.8.4). A menu cut off by its cap fades its bottom rows into the card and shows a 56 by 12 pill with a thin down chevron, 6 px above the bottom, while rows remain below; at the last row both go in 160 ms, and come back over 490 ms when scrolled up. The rows now live in `.ft-pm-list` inside the card (`menuCard()`), because a mask on the card itself would fade its border and shadow too; the mask is on the list, the pill is the card's last child, `max-height` stays on the card. Every row append, the clear in `setItems`, `subTop` and each `scrollTop = 0` moved from the panel to the list; the scroll listener moved with them and also calls `showMore`. `openAt` and `openBeside` call `showMore(panel, list, true)` while the card is still `visibility: hidden`: `no-fade` turns the transitions off, `has-more` is set, a style read commits it, and `no-fade` comes off, so the hint is in place on the first painted frame and never fades in on opening. `--pm-more` is a registered `@property` so the mask animates; where an engine lacks it, the fade switches without animating. `scroll-padding-block-end` keeps an arrowed-to row out of the fade. The card's look is unchanged; the pill uses `--glass-bg`, `--glass-border` and `--text-secondary`. `.ft-pm-card` scopes the flex card, because the ribbon's `BMenu` (`controls-b/kit.ts`) also wears `.ft-popm` with its rows on the panel and still scrolls the panel. The chevron is `menuMore` in `icons.ts` (viewBox 12 by 8, stroke 1.5), drawn through `icon('menuMore', 12)`, whose square box centres it. Nothing outside `menu.ts` reads the panel's children or `scrollTop`.
+
+### shell · right-click menus: floor, cap and hint
+- refers-to: src/ui/shell/menu.ts :: barFloor, moreHint, ActionMenu (constructor, open), PopupMenu.openAt (the point path), PopupMenu constructor (standalone); styles/ribbon.css :: .ft-pm-card
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 section 3b. `ActionMenu` (the ribbon's and the Quick Access Toolbar's right-click menu, and its anchored menus) clamped its top to 4 px from the window top with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long one could sit over the menu bar. `barFloor()` is the bottom of `header.ft-titlebar > .ft-menubar` plus 4 px, or 4 px when the bar has no height (macOS system menus hide it). `ActionMenu` is now the same card as `PopupMenu` (`menuCard()`, rows in the list, the pill), sets `menuCap(floor)` and `scrollTop = 0` while hidden, keeps its pointer-corner placement with the floor as the lowest top, sets the hint before it shows and updates it on scroll, and closes on `resize`. `PopupMenu.openAt` without `below` (no caller today) now stores `barFloor()` as its floor, takes the same cap and the floor as its lowest top, so its submenus inherit both. A standalone `PopupMenu` (the ribbon's split-button menus) also closes on `resize`, as `MenuBar` already did, so a cap never goes stale. `.ft-pm-card` now carries the flex card and hint rules on its own, so the table cell menu (`.ft-menu`) shares them.
+- The same card, floor, cap, hint and close on `resize` went to the other menus opened at a point: Home's document card menu (`ui/home.ts` :: `Home.menu`, `menuList`, `openMenu`; rows rebuilt into the list while hidden, as before) and the spelling and grammar suggestions (`editor/ext/proofing/menu.ts` :: `ensure`, `openMenu`; `setHtml` now fills the list). Each kept its placement at the pointer (or the caret, for `openAtCaret`) and its own `.ft-menu` look. Not changed: the ribbon's `BMenu` (`controls-b/kit.ts`), opened under a ribbon control, not at a point, and the @ chip list (`chips.ts`), a listbox that follows the caret and already scrolls its own `.ft-chip-menu-list`.
+- Removed from `ui/home.ts` and `editor/ext/proofing/menu.ts`:
+
+```ts
+this.menu = el('<div class="ft-menu" role="menu" hidden></div>');
+this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+pop = el('<div class="ft-menu ft-pf-menu" role="menu" aria-label="Spelling and grammar suggestions" hidden></div>');
+box.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 8))}px`;
+```
+- Removed:
+
+```ts
+private readonly panel = el('<div class="ft-popm" role="menu" hidden></div>');
+const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+const top = below ? y : Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
+.ft-popm.ft-pm-card:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+```
 
 ## src/editor/word-commands.ts {#word-commands}
 

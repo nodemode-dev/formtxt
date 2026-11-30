@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.39.0 · 2026-11-30
+
+- A menu opened from the menu bar now always opens just under the bar and is at most three quarters of the window tall; the rest of it scrolls. Before, in a short window a menu could run past the bottom of the window, and a long submenu could cover the menu bar.
+- A menu that is cut off shows a soft fade and a small pill with a down arrow at its bottom while there are more items below. They fade away when you reach the last item and come back when you scroll up.
+- Right-click menus (on the ribbon, the Quick Access Toolbar, a table cell, a misspelled word and a document on Home) keep opening at the pointer, but never cover the menu bar, are at most three quarters of the window tall, scroll, and show the same hint. The table cell menu could run off the bottom of a short window before.
+- Help > About FormTxt ends with a Third-party notices section that shows the full licence texts of everything FormTxt ships, as the engine serves them.
+- Windows: agent programs are started through the form family's shared program finder, which follows npm, pnpm and bun launchers.
+- The browser demos show this version.
+
 ## 0.38.1 · 2026-11-29
 
 Fixes; nothing new.
