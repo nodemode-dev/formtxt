@@ -629,6 +629,17 @@ The owner's trademark plan (rename table approved 2026-10-23) takes Microsoft's 
 - logged: v0.24.0 · 2026-10-21
 - The lower pane is a second EditorView with its own state (own selection and scroll) over the same document, shown as draft view without pagination. The two docs are kept identical by forwarding steps: an edit in the pane is applied there (with anything its table plugins append), then its steps are dispatched to the main view marked `fromSplit`, so history, saving, fields and pagination all run in one place; every transaction the main view applies, including appended ones such as new block ids, is forwarded back except the one that came from the pane. A step that fails to apply reseeds the pane from the main doc, as do loading a document and switching tabs. Undo and redo in the pane run the main view's history. The pane has no chip menu, collapse or find plugins, so those stay main-pane features. Main paragraphs are patched, not recreated, while typing in the pane (0 block removals under 4x CPU).
 
+### tables · the cell menu keeps under the menu bar
+- refers-to: src/editor/register.ts :: the table cell `contextmenu` listener and its `.ft-menu` (`menu`, `menuList`); styles/ribbon.css :: .ft-menu > .ft-pm-list
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 section 3b. The right-click menu on a table cell (18 entries, about 464 px) had no cap at all and clamped its top to 4 px from the window top, so in a short window it covered the menu bar and ran off the bottom. Its rows now live in a `.ft-pm-list` inside the card with the shared pill (`moreHint()` from `ui/shell/menu.ts`), built once; on each opening it takes `barFloor()` and `menuCap(floor)` while hidden, keeps its pointer-corner placement but never goes above the floor, and sets the hint with `showMore(menu, menuList, true)` before it shows. It closes on `resize`, so the cap never goes stale. `.ft-menu` is already a flex column; the list is a grid so the buttons keep their full width and 30 px height. The card's look is unchanged.
+- Removed:
+
+```ts
+menu.style.top = `${Math.round(Math.max(4, Math.min(e.clientY, window.innerHeight - h - 4)))}px`;
+```
+
 ## index.html {#index}
 
 ### index · theme before first paint
@@ -812,6 +823,30 @@ const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
 - kind: rationale
 - logged: v0.39.0 · 2026-11-30
 - FORM-MENU-OVERLAP-FIX 1.2.0 rule 8 (FormVis 2.8.4). A menu cut off by its cap fades its bottom rows into the card and shows a 56 by 12 pill with a thin down chevron, 6 px above the bottom, while rows remain below; at the last row both go in 160 ms, and come back over 490 ms when scrolled up. The rows now live in `.ft-pm-list` inside the card (`menuCard()`), because a mask on the card itself would fade its border and shadow too; the mask is on the list, the pill is the card's last child, `max-height` stays on the card. Every row append, the clear in `setItems`, `subTop` and each `scrollTop = 0` moved from the panel to the list; the scroll listener moved with them and also calls `showMore`. `openAt` and `openBeside` call `showMore(panel, list, true)` while the card is still `visibility: hidden`: `no-fade` turns the transitions off, `has-more` is set, a style read commits it, and `no-fade` comes off, so the hint is in place on the first painted frame and never fades in on opening. `--pm-more` is a registered `@property` so the mask animates; where an engine lacks it, the fade switches without animating. `scroll-padding-block-end` keeps an arrowed-to row out of the fade. The card's look is unchanged; the pill uses `--glass-bg`, `--glass-border` and `--text-secondary`. `.ft-pm-card` scopes the flex card, because the ribbon's `BMenu` (`controls-b/kit.ts`) also wears `.ft-popm` with its rows on the panel and still scrolls the panel. The chevron is `menuMore` in `icons.ts` (viewBox 12 by 8, stroke 1.5), drawn through `icon('menuMore', 12)`, whose square box centres it. Nothing outside `menu.ts` reads the panel's children or `scrollTop`.
+
+### shell · right-click menus: floor, cap and hint
+- refers-to: src/ui/shell/menu.ts :: barFloor, moreHint, ActionMenu (constructor, open), PopupMenu.openAt (the point path), PopupMenu constructor (standalone); styles/ribbon.css :: .ft-pm-card
+- kind: removed-code
+- logged: v0.39.0 · 2026-11-30
+- FORM-MENU-OVERLAP-FIX 1.2.0 section 3b. `ActionMenu` (the ribbon's and the Quick Access Toolbar's right-click menu, and its anchored menus) clamped its top to 4 px from the window top with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long one could sit over the menu bar. `barFloor()` is the bottom of `header.ft-titlebar > .ft-menubar` plus 4 px, or 4 px when the bar has no height (macOS system menus hide it). `ActionMenu` is now the same card as `PopupMenu` (`menuCard()`, rows in the list, the pill), sets `menuCap(floor)` and `scrollTop = 0` while hidden, keeps its pointer-corner placement with the floor as the lowest top, sets the hint before it shows and updates it on scroll, and closes on `resize`. `PopupMenu.openAt` without `below` (no caller today) now stores `barFloor()` as its floor, takes the same cap and the floor as its lowest top, so its submenus inherit both. A standalone `PopupMenu` (the ribbon's split-button menus) also closes on `resize`, as `MenuBar` already did, so a cap never goes stale. `.ft-pm-card` now carries the flex card and hint rules on its own, so the table cell menu (`.ft-menu`) shares them.
+- The same card, floor, cap, hint and close on `resize` went to the other menus opened at a point: Home's document card menu (`ui/home.ts` :: `Home.menu`, `menuList`, `openMenu`; rows rebuilt into the list while hidden, as before) and the spelling and grammar suggestions (`editor/ext/proofing/menu.ts` :: `ensure`, `openMenu`; `setHtml` now fills the list). Each kept its placement at the pointer (or the caret, for `openAtCaret`) and its own `.ft-menu` look. Not changed: the ribbon's `BMenu` (`controls-b/kit.ts`), opened under a ribbon control, not at a point, and the @ chip list (`chips.ts`), a listbox that follows the caret and already scrolls its own `.ft-chip-menu-list`.
+- Removed from `ui/home.ts` and `editor/ext/proofing/menu.ts`:
+
+```ts
+this.menu = el('<div class="ft-menu" role="menu" hidden></div>');
+this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+pop = el('<div class="ft-menu ft-pf-menu" role="menu" aria-label="Spelling and grammar suggestions" hidden></div>');
+box.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 8))}px`;
+```
+- Removed:
+
+```ts
+private readonly panel = el('<div class="ft-popm" role="menu" hidden></div>');
+const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+const top = below ? y : Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
+.ft-popm.ft-pm-card:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+```
 
 ## src/editor/word-commands.ts {#word-commands}
 

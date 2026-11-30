@@ -2,16 +2,22 @@ import type { EditorView } from 'prosemirror-view';
 import type { DocEditor } from '../../editor';
 import { el, escapeHtml, setHidden, setHtml } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
+import { barFloor, menuCap, moreHint, showMore } from '../../../ui/shell/menu';
 import { accept, addToDictionary, ignoreAll, ignoreOnce, replaceIssue, type Located } from './actions';
 import { issueAt, suggestionsFor } from './check';
 
 let pop: HTMLElement | null = null;
+let popList: HTMLElement | null = null;
 let issue: Located | null = null;
 let edRef: DocEditor | null = null;
 
 function ensure(): HTMLElement {
   if (pop) return pop;
-  pop = el('<div class="ft-menu ft-pf-menu" role="menu" aria-label="Spelling and grammar suggestions" hidden></div>');
+  pop = el(`<div class="ft-menu ft-pf-menu ft-pm-card" role="menu" aria-label="Spelling and grammar suggestions" hidden><div class="ft-pm-list" role="none"></div>${moreHint()}</div>`);
+  const card = pop, list = pop.firstElementChild as HTMLElement;
+  popList = list;
+  list.addEventListener('scroll', () => showMore(card, list), { passive: true });
+  window.addEventListener('resize', () => close());
   document.getElementById('overlay-root')?.appendChild(pop);
   pop.addEventListener('click', (e) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>('[data-do]');
@@ -65,13 +71,18 @@ export async function openMenu(ed: DocEditor, found: Located, x: number, y: numb
   parts.push('<button type="button" class="ft-menu-item" role="menuitem" data-do="all">Ignore all</button>');
   if (found.cat === 'spelling') parts.push('<button type="button" class="ft-menu-item" role="menuitem" data-do="dict">Add to dictionary</button>');
   const html = parts.join('');
-  setHtml(box, html, html);
+  const list = popList ?? box;
+  setHtml(list, html, html);
+  const floor = barFloor();
   box.style.left = '0px';
   box.style.top = '0px';
+  box.style.maxHeight = `${menuCap(floor)}px`;
   setHidden(box, false);
+  list.scrollTop = 0;
   const r = box.getBoundingClientRect();
   box.style.left = `${Math.max(4, Math.min(x, window.innerWidth - r.width - 8))}px`;
-  box.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 8))}px`;
+  box.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 8))}px`;
+  showMore(box, list, true);
   box.querySelector<HTMLElement>('.ft-menu-item')?.focus({ preventScroll: true });
 }
 

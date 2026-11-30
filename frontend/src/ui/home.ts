@@ -8,6 +8,7 @@ import { Dialog } from './dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText } from './dom';
 import { icon } from './icons';
 import { shellCommands } from './shell/cmd';
+import { barFloor, menuCap, moreHint, showMore } from './shell/menu';
 import { toast, undoToast } from './toast';
 
 export interface HomeHooks {
@@ -100,6 +101,7 @@ export class Home {
   private readonly trashList: HTMLElement;
   private readonly confirmBar: HTMLElement;
   private readonly menu: HTMLElement;
+  private readonly menuList: HTMLElement;
   private readonly preview: TemplatePreview;
   private readonly backstageView: Backstage;
   private readonly backButtons: HTMLElement[];
@@ -177,7 +179,10 @@ ${backstageMarkup()}
     this.trashList = this.root.querySelector('.ft-trash-list') as HTMLElement;
     this.confirmBar = this.root.querySelector('.ft-home-confirm') as HTMLElement;
     this.backButtons = Array.from(this.root.querySelectorAll<HTMLElement>('.ft-home-back'));
-    this.menu = el('<div class="ft-menu" role="menu" hidden></div>');
+    this.menu = el(`<div class="ft-menu ft-pm-card" role="menu" hidden><div class="ft-pm-list" role="none"></div>${moreHint()}</div>`);
+    this.menuList = this.menu.firstElementChild as HTMLElement;
+    this.menuList.addEventListener('scroll', () => showMore(this.menu, this.menuList), { passive: true });
+    window.addEventListener('resize', () => this.closeMenu());
     document.getElementById('overlay-root')?.appendChild(this.menu);
     this.preview = new TemplatePreview(hooks);
     this.backstageView = new Backstage(this.root, {
@@ -474,20 +479,24 @@ ${backstageMarkup()}
     rows.push([allPinned ? 'Unpin from list' : 'Pin to list', () => this.setPinned(ids, !allPinned)]);
     rows.push(['Remove from list', () => this.setHiddenRecent(ids, true)]);
     rows.push([many ? `Delete ${ids.length} documents` : 'Delete', () => this.requestDelete(ids)]);
-    this.menu.textContent = '';
+    this.menuList.textContent = '';
     for (const [label, run] of rows) {
       const b = el<HTMLButtonElement>('<button class="ft-menu-item" role="menuitem" type="button"></button>');
       setText(b, label);
       b.addEventListener('click', () => { this.closeMenu(); run(); });
-      this.menu.appendChild(b);
+      this.menuList.appendChild(b);
     }
+    const floor = barFloor();
     this.menu.style.visibility = 'hidden';
     setHidden(this.menu, false);
+    this.menu.style.maxHeight = `${menuCap(floor)}px`;
+    this.menuList.scrollTop = 0;
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
     this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
+    showMore(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
-    (this.menu.firstElementChild as HTMLElement | null)?.focus();
+    (this.menuList.firstElementChild as HTMLElement | null)?.focus();
   }
 
   private saveAsTemplate(id: string): void {

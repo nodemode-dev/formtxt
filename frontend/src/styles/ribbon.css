@@ -167,12 +167,13 @@
 .ft-popm { position: fixed; z-index: var(--z-menu); min-width: 232px; max-height: calc(100vh - 8px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-lg); }
 .ft-popm[hidden] { display: none; }
 @property --pm-more { syntax: '<number>'; inherits: false; initial-value: 0; }
-.ft-popm.ft-pm-card:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.ft-pm-card:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.ft-menu > .ft-pm-list { display: grid; align-content: start; }
 .ft-pm-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --pm-more: 0; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--pm-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--pm-more))) calc(100% - min(22px, 10%))); transition: --pm-more 160ms ease-out; }
 .ft-pm-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-bg); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
-.ft-popm.has-more > .ft-pm-list { --pm-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
-.ft-popm.has-more > .ft-pm-more { opacity: 1; transition-duration: 490ms; }
-.ft-popm.no-fade > .ft-pm-list, .ft-popm.no-fade > .ft-pm-more { transition: none; }
+.ft-pm-card.has-more > .ft-pm-list { --pm-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.ft-pm-card.has-more > .ft-pm-more { opacity: 1; transition-duration: 490ms; }
+.ft-pm-card.no-fade > .ft-pm-list, .ft-pm-card.no-fade > .ft-pm-more { transition: none; }
 @media (prefers-reduced-motion: reduce) { .ft-pm-list, .ft-pm-more { transition: none; } }
 .ft-pm-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; width: 100%; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--ft-13); text-align: left; cursor: default; }
 .ft-popm.has-checks .ft-pm-item { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; padding-left: 8px; }

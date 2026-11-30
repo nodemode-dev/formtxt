@@ -7,6 +7,7 @@ import { exportChart } from './chart/chartdraw';
 import { CHART_KINDS } from './chart/types';
 import { CellSelection, addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, isInTable, mergeCells, setCellAttr, splitCell, toggleHeaderColumn, toggleHeaderRow } from 'prosemirror-tables';
 import { el, setHidden, setText } from '../ui/dom';
+import { barFloor, menuCap, moreHint, showMore } from '../ui/shell/menu';
 import { toast } from '../ui/toast';
 import { buildingBlocksDialog, mermaidDialog, placeholderFillDialog, saveBlockDialog, selectedMermaid, variablesDialog } from './dialogs';
 import { MERMAID_SAMPLES, placeBlock, renderMermaid } from './mermaid';
@@ -868,17 +869,20 @@ export function registerEditorCommands(reg: CommandRegistry, ed: DocEditor): voi
     chartDialog(ed, false);
   });
 
-  const menu = el<HTMLElement>('<div class="ft-menu" role="menu" aria-label="Table" hidden></div>');
+  const menu = el<HTMLElement>(`<div class="ft-menu ft-pm-card" role="menu" aria-label="Table" hidden><div class="ft-pm-list" role="none"></div>${moreHint()}</div>`);
+  const menuList = menu.firstElementChild as HTMLElement;
   document.getElementById('overlay-root')?.appendChild(menu);
   const closeMenu = (): void => { if (!menu.hidden) setHidden(menu, true); };
+  menuList.addEventListener('scroll', () => showMore(menu, menuList), { passive: true });
+  window.addEventListener('resize', closeMenu);
   const TABLE_MENU: Array<[string, string] | null> = [['table.rowAbove', 'Insert row above'], ['table.rowBelow', 'Insert row below'], ['table.colLeft', 'Insert column left'], ['table.colRight', 'Insert column right'], null,
     ['table.deleteRow', 'Delete row'], ['table.deleteColumn', 'Delete column'], ['table.delete', 'Delete table'], null,
     ['table.merge', 'Merge cells'], ['table.split', 'Split cell'], ['table.headerRow', 'Header row on or off'], null, ['table.borders', 'Borders...'], ['insert.formula', 'Formula...'], ['fields.update', 'Update fields'], null, ['table.properties', 'Table properties']];
   for (const row of TABLE_MENU) {
-    if (!row) { menu.appendChild(el('<div class="ft-menu-sep" role="separator"></div>')); continue; }
+    if (!row) { menuList.appendChild(el('<div class="ft-menu-sep" role="separator"></div>')); continue; }
     const b = el<HTMLButtonElement>(`<button class="ft-menu-item" role="menuitem" type="button" data-cmd-menu="${row[0]}"></button>`);
     setText(b, row[1]);
-    menu.appendChild(b);
+    menuList.appendChild(b);
   }
   menu.addEventListener('mousedown', (e) => e.preventDefault());
   menu.addEventListener('click', (e) => {
@@ -895,11 +899,15 @@ export function registerEditorCommands(reg: CommandRegistry, ed: DocEditor): voi
     const pos = ed.view.posAtCoords({ left: e.clientX, top: e.clientY });
     if (pos && !(sel instanceof CellSelection && sel.ranges.length > 1)) ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.near(ed.view.state.doc.resolve(pos.pos))));
     ed.view.focus();
+    const floor = barFloor();
     menu.style.visibility = 'hidden';
     setHidden(menu, false);
+    menu.style.maxHeight = `${menuCap(floor)}px`;
+    menuList.scrollTop = 0;
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.round(Math.max(4, Math.min(e.clientX, window.innerWidth - w - 4)))}px`;
-    menu.style.top = `${Math.round(Math.max(4, Math.min(e.clientY, window.innerHeight - h - 4)))}px`;
+    menu.style.top = `${Math.round(Math.max(floor, Math.min(e.clientY, window.innerHeight - h - 4)))}px`;
+    showMore(menu, menuList, true);
     menu.style.visibility = '';
   });
   document.addEventListener('mousedown', (e) => { if (!menu.contains(e.target as Node)) closeMenu(); });
