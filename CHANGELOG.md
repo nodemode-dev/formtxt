@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.1 · 2026-11-30
+
+A small fix release for Windows. 0.39.0 was never published, so this release also carries everything listed under 0.39.0.
+
+- Windows: the desktop build tries once more when it stops, because a tool that Tauri downloads to make the setup.exe installer can arrive damaged. The 0.39.0 Windows release stopped this way, with "hash mismatch of downloaded file".
+
 ## 0.39.0 · 2026-11-30
 
 - A menu opened from the menu bar now always opens just under the bar and is at most three quarters of the window tall; the rest of it scrolls. Before, in a short window a menu could run past the bottom of the window, and a long submenu could cover the menu bar.
