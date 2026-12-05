@@ -15113,9 +15113,9 @@ THIS SOFTWARE.
 [[ end file LICENSE ]]
 
 ==============================================================================
-npm: dompurify 3.4.17
+npm: dompurify 3.5.1
 Licence: (MPL-2.0 OR Apache-2.0)
-Source: https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz
+Source: https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz
 [[ file LICENSE: shared text T4 ]]
 [[ file LICENSE-MPL: shared text T16 ]]
 
