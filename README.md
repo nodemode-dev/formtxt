@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formtxt.formai.studio/"><b>Download FormTxt on formai.studio</b></a> ·
+  <a href="https://formtxt.formai.tools/"><b>Download FormTxt on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -139,9 +139,9 @@ The commands need the window open, and the first one an outside agent runs asks 
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormTxt for macOS](https://formai.studio/get/formtxt/macos) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
-| Windows | [Download FormTxt for Windows](https://formai.studio/get/formtxt/windows) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
-| Linux | [Download FormTxt for Linux](https://formai.studio/get/formtxt/linux) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
+| macOS | [Download FormTxt for macOS](https://formai.tools/get/formtxt/macos) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
+| Windows | [Download FormTxt for Windows](https://formai.tools/get/formtxt/windows) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
+| Linux | [Download FormTxt for Linux](https://formai.tools/get/formtxt/linux) | [FormTxt releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formtxt-v&expanded=true) |
 
 All FormTxt builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
