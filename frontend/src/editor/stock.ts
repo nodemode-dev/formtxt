@@ -1,4 +1,5 @@
 import { api } from '../io/api';
+import { signedUrl } from '../io/signed-url';
 import { Dialog } from '../ui/dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText } from '../ui/dom';
 import { toast } from '../ui/toast';
@@ -46,7 +47,7 @@ export async function stockDialog(ed: DocEditor): Promise<void> {
       create: (it) => {
         const b = el<HTMLButtonElement>('<button type="button" class="ft-stock-item" role="option"><img alt="" loading="lazy" decoding="async"><span class="ft-stock-by"></span></button>');
         const img = b.querySelector('img') as HTMLImageElement;
-        img.src = `/api/stock/thumb/${encodeURIComponent(it.source)}/${encodeURIComponent(it.id)}`;
+        img.src = signedUrl(`/api/stock/thumb/${encodeURIComponent(it.source)}/${encodeURIComponent(it.id)}`);
         img.alt = it.title;
         b.dataset.source = it.source; b.dataset.id = it.id;
         b.title = `${it.title || 'Untitled'}\n${it.creator ? `by ${it.creator}, ` : ''}${it.license}, ${it.provider}`;

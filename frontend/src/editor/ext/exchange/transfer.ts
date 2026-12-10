@@ -32,7 +32,7 @@ function fileName(res: Response, fallback: string): string {
 export async function fetchExport(id: string, format: string, live: unknown): Promise<{ blob: Blob; name: string }> {
   const url = `/api/documents/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`;
   const res = live === undefined
-    ? await fetch(url)
+    ? await fetch(url, { headers: keyHeaders() })
     : await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...keyHeaders() }, body: JSON.stringify(live) });
   if (!res.ok) throw await failure(res);
   return { blob: await res.blob(), name: fileName(res, `document.${format}`) };

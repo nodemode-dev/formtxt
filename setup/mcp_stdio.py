@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = os.environ.get("FORMTXT_ENGINE_PORT") or os.environ.get("FORMTXT_PORT") or "8210"
 DEFAULT_URL = f"http://127.0.0.1:{PORT}/mcp"
 URL = os.environ.get("FORMTXT_MCP_URL", DEFAULT_URL)
+AGENT_KEY_FILE = "mcp-agent.key"
 session = ""
 started = False
 found = ""
@@ -45,6 +46,19 @@ def answering():
 def data_dir():
     raw = os.environ.get("FORMTXT_DATA_DIR", "").strip()
     return os.path.expanduser(raw) if raw else os.path.join(os.path.expanduser("~"), "FormTxt")
+
+
+def agent_key():
+    try:
+        with open(os.path.join(data_dir(), AGENT_KEY_FILE), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def agent_headers():
+    token = agent_key()
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def find_engine():
@@ -102,7 +116,7 @@ def forward(line, retry=True):
         return json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
     if not isinstance(msg, dict):
         return json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Send one JSON-RPC object per line"}})
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", **agent_headers()}
     if session:
         headers["Mcp-Session-Id"] = session
     req = urllib.request.Request(URL, data=line.encode("utf-8"), method="POST", headers=headers)

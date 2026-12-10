@@ -1,6 +1,7 @@
 import { type MarkSpec, type Node as PMNode, type NodeSpec, Schema } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
 import { locale } from './chart/types';
+import { signedUrl } from '../io/signed-url';
 import { EXT_MARKS, EXT_NODES, EXT_PARA, EXT_PARA_ATTRS } from './ext/specs';
 
 export const LIST_KINDS = ['bullet', 'number', 'check'] as const;
@@ -168,7 +169,7 @@ export function mediaDocument(): string { return mediaDoc; }
 
 export function mediaUrl(name: string, from = ''): string {
   const doc = from || mediaDoc;
-  return name && doc ? `/api/documents/${encodeURIComponent(doc)}/media/${encodeURIComponent(name)}` : '';
+  return name && doc ? signedUrl(`/api/documents/${encodeURIComponent(doc)}/media/${encodeURIComponent(name)}`) : '';
 }
 
 export const TABLE_LOOKS =['grid', 'plain', 'rows', 'banded', 'accent'] as const;

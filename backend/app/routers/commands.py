@@ -40,6 +40,12 @@ def find(cid: str) -> dict | None:
     return next((c for c in _state["commands"] if c.get("id") == cid), None)
 
 
+def agent_params(cid: str) -> list[str]:
+    declared = (find(cid) or {}).get("params")
+    rows = declared if isinstance(declared, list) else []
+    return [str(p["name"]) for p in rows if isinstance(p, dict) and isinstance(p.get("name"), str) and p.get("path") is not True]
+
+
 def search(group: str = "", text: str = "") -> list[dict]:
     _load()
     g, t = group.strip().lower(), text.strip().lower()

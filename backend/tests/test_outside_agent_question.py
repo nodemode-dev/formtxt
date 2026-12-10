@@ -16,7 +16,8 @@ def window(client, monkeypatch):
     from app.services import agents, bridge
 
     monkeypatch.setitem(commands._state, "commands", [{"id": "format.bold", "label": "Bold", "group": "Format"}])
-    monkeypatch.setitem(mcp._state, "declined_until", 0.0)
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
     agents.set_allowed(False)
     with client.websocket_connect("/api/live", headers=LOOPBACK) as ws:
         ws.send_text(json.dumps({"type": "key", "key": window_key.KEY}))
@@ -27,7 +28,8 @@ def window(client, monkeypatch):
         assert bridge.connected()
         yield ws
     agents.set_allowed(False)
-    mcp._state["declined_until"] = 0.0
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
 
 
 def run_command(client, cid="format.bold", headers=None):
@@ -57,10 +59,10 @@ def test_the_question_says_who_asks_what_for_and_which_answers_stand(client, win
     asked = window.receive_json()
     assert asked["t"] == "run" and asked["command"] == "__consent__" and asked["id"]
     params = asked["params"]
-    assert params["agent"] == "probe-agent" and params["tool"] == "run_command" and params["command"] == "format.bold"
-    assert params["what"] == "run the command Bold (format.bold)"
-    assert params["answers"] == ["deny", "once", "always"] and params["always"] == "all"
-    assert params["seconds"] == mcp.CONSENT_SECONDS and before + 170 < params["expiresAt"] < time.time() + 181
+    assert params["agent"] == "Outside agent: probe-agent" and params["tool"] == "run_command" and params["command"] == "format.bold"
+    assert params["what"] == "run the command Bold (tool run_command: id=format.bold, params={})"
+    assert params["answers"] == ["deny", "once"]
+    assert params["seconds"] == mcp.CONSENT_SECONDS and before + 80 < params["expiresAt"] < time.time() + 91
     answer(window, asked, {"allowed": False})
     assert window.receive_json() == {"t": "withdrawn", "id": asked["id"], "command": "__consent__", "reason": "answered"}
     thread.join(10)
@@ -68,10 +70,10 @@ def test_the_question_says_who_asks_what_for_and_which_answers_stand(client, win
     assert agents.allowed() is False
 
 
-def test_a_caller_that_named_no_session_is_asked_about_without_a_name(client, window):
+def test_a_caller_that_named_no_session_is_asked_about_as_an_unnamed_outside_agent(client, window):
     thread, box = run_command(client)
     asked = window.receive_json()
-    assert asked["params"]["agent"] == ""
+    assert asked["params"]["agent"] == "Outside agent: unnamed"
     answer(window, asked, {"allowed": False})
     thread.join(10)
     assert box["result"]["isError"] is True
@@ -94,7 +96,7 @@ def test_allow_once_runs_that_call_and_the_next_call_asks_again(client, window):
         assert agents.allowed() is False
 
 
-def test_allow_without_once_is_kept_and_later_calls_do_not_ask(client, window):
+def test_an_always_answer_counts_once_and_never_turns_outside_agents_on(client, window):
     from app.services import agents
 
     thread, box = run_command(client)
@@ -103,13 +105,13 @@ def test_allow_without_once_is_kept_and_later_calls_do_not_ask(client, window):
     assert window.receive_json()["reason"] == "answered"
     answer(window, window.receive_json(), {"done": True})
     thread.join(10)
-    assert box["result"]["isError"] is False and agents.allowed() is True
+    assert box["result"]["isError"] is False and agents.allowed() is False
     thread, box = run_command(client)
-    ran = window.receive_json()
-    assert ran["command"] == "format.bold"
-    answer(window, ran, {"done": True})
+    again = window.receive_json()
+    assert again["command"] == "__consent__"
+    answer(window, again, {"allowed": False})
     thread.join(10)
-    assert box["result"]["isError"] is False
+    assert box["result"]["isError"] is True
 
 
 def test_a_question_nobody_answers_is_withdrawn_when_its_time_is_up(client, window, monkeypatch):

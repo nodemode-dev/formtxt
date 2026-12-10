@@ -92,7 +92,7 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
     label: 'Open a PDF',
     group: 'File',
     description: 'Turn a PDF into a new editable document: paragraphs, headings, lists, tables and pictures.',
-    params: [{ name: 'path', type: 'string', description: 'Path of a PDF on this computer; leave empty to choose a file' }],
+    params: [{ name: 'path', type: 'string', description: 'Path of a PDF on this computer; leave empty to choose a file', path: true }],
     run: (p) => openPdf(String(p.path ?? '')),
   });
 

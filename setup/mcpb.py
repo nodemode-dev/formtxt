@@ -35,7 +35,7 @@ def engine_tools():
             text = f.read()
     except OSError:
         return None
-    return sorted(set(re.findall(r'\{"name": "([a-z_]+)"', text)))
+    return sorted({a or b for a, b in re.findall(r'\{"name": "([a-z_]+)"|_tool\("([a-z_]+)"', text)})
 
 
 def problems_found():

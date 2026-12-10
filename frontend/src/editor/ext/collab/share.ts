@@ -1,5 +1,7 @@
 import { type CommandRegistry, commands } from '../../../engine/registry';
 import { api } from '../../../io/api';
+import { signedUrl } from '../../../io/signed-url';
+import { keyHeaders } from '../../../io/window-key';
 import { Dialog } from '../../../ui/dialog';
 import { el, escapeHtml, setHidden, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
@@ -147,7 +149,7 @@ async function sendCopy(): Promise<{ file: string; mailto: string }> {
   const id = docId();
   await saveNow();
   const a = document.createElement('a');
-  a.href = `/api/documents/${encodeURIComponent(id)}/download`;
+  a.href = signedUrl(`/api/documents/${encodeURIComponent(id)}/download`);
   a.download = `${title()}.ftxt`;
   document.body.appendChild(a);
   a.click();
@@ -286,7 +288,7 @@ async function doUnpublish(): Promise<boolean> {
 async function saveHtml(forceDownload = false): Promise<{ saved: string }> {
   const id = docId();
   await saveNow();
-  const res = await fetch(`/api/collab/export/${encodeURIComponent(id)}`);
+  const res = await fetch(`/api/collab/export/${encodeURIComponent(id)}`, { headers: keyHeaders() });
   if (!res.ok) throw new Error('The page could not be built.');
   const html = await res.text();
   const name = `${title().replace(/[^\w .-]+/g, '').trim() || 'document'}.html`;

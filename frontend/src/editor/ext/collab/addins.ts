@@ -1,5 +1,6 @@
 import { type CommandRegistry } from '../../../engine/registry';
 import { api } from '../../../io/api';
+import { keyHeaders } from '../../../io/window-key';
 import { Dialog } from '../../../ui/dialog';
 import { el, setHidden, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
@@ -57,7 +58,7 @@ async function runAddin(id: string): Promise<{ id: string; output: string }> {
   const a = items.find((x) => x.id === id);
   if (!a) throw new Error('No add-in has that id. List them with collab.addin.list.');
   if (!a.enabled) throw new Error(`${a.name} is disabled. Enable it in Tools > Add-ins first.`);
-  const res = await fetch(`/api/collab/addins/${encodeURIComponent(id)}/script`);
+  const res = await fetch(`/api/collab/addins/${encodeURIComponent(id)}/script`, { headers: keyHeaders() });
   if (!res.ok) throw new Error('The add-in script could not be loaded.');
   const code = await res.text();
   let output = '';

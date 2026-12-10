@@ -16,7 +16,7 @@ import { bindRecovery, offerRecovery, propertiesDialog, propertiesOf, recoveryPl
 import { insertSignatureLine, requestSignature, signatureDialog } from './versions/sign';
 
 type P = Record<string, unknown>;
-type Param = { name: string; type: 'string' | 'number' | 'boolean'; description: string };
+type Param = { name: string; type: 'string' | 'number' | 'boolean'; description: string; path?: boolean };
 
 export function unlockDocument(id: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -155,7 +155,7 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
     return open;
   });
   add('merge.setData', 'Set mail merge data', 'Tools', 'Use CSV text (first row is the column names) as the mail merge data.', (p) => { const d = setCsv(ed, String(p.csv ?? ''), String(p.source ?? 'pasted data')); return { columns: d.columns, records: d.rows.length }; }, [{ name: 'csv', type: 'string', description: 'CSV or tab separated text with a header row' }, { name: 'source', type: 'string', description: 'Label for the data' }]);
-  add('merge.setQuery', 'Set mail merge database query', 'Tools', 'Use the rows of one SELECT on a SQLite database file as the mail merge data; the query is kept with the document so merge.refresh can read it again.', async (p) => { const d = await setQuery(ed, String(p.path ?? ''), String(p.sql ?? '')); return { source: d.source, columns: d.columns, records: d.rows.length }; }, [{ name: 'path', type: 'string', description: 'Full path of the SQLite database file' }, { name: 'sql', type: 'string', description: 'One SELECT statement' }]);
+  add('merge.setQuery', 'Set mail merge database query', 'Tools', 'Use the rows of one SELECT on a SQLite database file as the mail merge data; the query is kept with the document so merge.refresh can read it again.', async (p) => { const d = await setQuery(ed, String(p.path ?? ''), String(p.sql ?? '')); return { source: d.source, columns: d.columns, records: d.rows.length }; }, [{ name: 'path', type: 'string', description: 'Full path of the SQLite database file', path: true }, { name: 'sql', type: 'string', description: 'One SELECT statement' }]);
   add('merge.refresh', 'Refresh mail merge data', 'Tools', 'Run the mail merge database query again and replace the records with its rows.', async () => { const d = await refreshQuery(ed); return { source: d.source, columns: d.columns, records: d.rows.length }; });
   add('merge.loadFile', 'Choose mail merge data file', 'Tools', 'Open the Mail merge panel and choose a CSV or Excel data file.', () => { togglePanel('merge', 'Mail merge', () => mergePanel(ed)); const input = document.querySelector<HTMLInputElement>('.ft-vx-merge input[type="file"]'); input?.click(); return true; });
   add('merge.insertField', 'Insert merge field', 'Tools', 'Insert a merge field for a data column at the cursor. With agg it is a total over the records of the current group: sum, count, avg, min or max.', (p) => insertMergeField(ed, String(p.name ?? ''), String(p.agg ?? '')), [{ name: 'name', type: 'string', description: 'Column name' }, { name: 'agg', type: 'string', description: 'Empty for the value, or sum, count, avg, min, max' }]);

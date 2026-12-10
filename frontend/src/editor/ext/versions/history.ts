@@ -1,5 +1,6 @@
 import { commands } from '../../../engine/registry';
 import { api } from '../../../io/api';
+import { signedUrl } from '../../../io/signed-url';
 import { Dialog } from '../../../ui/dialog';
 import { el, patchList, setClass, setDisabled, setHidden, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
@@ -184,7 +185,7 @@ async function paintDetail(vid: string): Promise<void> {
   setText(root.querySelector('.ft-vx-detail-title'), label(v));
   setText(root.querySelector('.ft-vx-detail-meta'), `${when(v.ts)} by ${v.author}`);
   const img = root.querySelector('.ft-vx-thumb img') as HTMLImageElement;
-  const src = `/api/versions/${encodeURIComponent(editor!.docId())}/v/${encodeURIComponent(vid)}/thumb.svg`;
+  const src = signedUrl(`/api/versions/${encodeURIComponent(editor!.docId())}/v/${encodeURIComponent(vid)}/thumb.svg`);
   if (img.getAttribute('src') !== src) img.src = src;
   let d: VersionDetail;
   let cmp: CompareResult | null = null;

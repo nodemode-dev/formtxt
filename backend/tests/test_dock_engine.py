@@ -52,9 +52,9 @@ def test_a_closed_tabs_token_is_refused(client):
     assert live.status_code == 200 and live.json()["result"]["isError"] is False
     agents.revoke(token)
     dead = call(client, "list_commands", {}, {agents.INAPP_HEADER: token})
-    assert dead.status_code == 401 and dead.json()["error"]["message"] == agents.CLOSED_REPLY
+    assert dead.status_code == 403 and dead.json()["error"]["message"] == agents.CLOSED_REPLY
     report = client.post("/api/reports/run", json={"template": "none", "data": {"records": [{"a": 1}]}}, headers={agents.INAPP_HEADER: token})
-    assert report.status_code == 401 and report.json()["detail"] == agents.CLOSED_REPLY
+    assert report.status_code == 403 and report.json()["detail"] == agents.CLOSED_REPLY
 
 
 def test_a_question_waiting_when_the_window_reloads_is_shown_again(client, monkeypatch):
