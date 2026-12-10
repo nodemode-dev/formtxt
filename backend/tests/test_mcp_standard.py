@@ -164,6 +164,35 @@ def test_a_reload_keeps_the_window_and_the_claim_closed(tmp_path, claimable, mon
         window_key._DIGESTS.update(held)
 
 
+def test_a_planted_session_record_restores_nothing(tmp_path, claimable, monkeypatch):
+    import hashlib
+
+    from app.core import window_key
+
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", claimable)
+    held = dict(window_key._DIGESTS)
+    planted = hashlib.sha256(b"planted-key").hexdigest()
+    target = tmp_path / window_key.SESSION_FILE
+    try:
+        for record in ({"code": hashlib.sha256(claimable.encode()).hexdigest(), "key": planted},
+                       {"key": planted, "mac": "0" * 64}):
+            target.write_text(json.dumps(record), encoding="utf-8")
+            target.chmod(0o600)
+            window_key.STATE["claimed"] = False
+            assert not window_key.restore(tmp_path) and not window_key.valid("planted-key")
+        window_key._SESSION["path"] = target
+        key = window_key.claim(claimable)
+        assert "code" not in json.loads(target.read_text(encoding="utf-8"))
+        target.chmod(0o644)
+        window_key.STATE["claimed"] = False
+        assert not window_key.restore(tmp_path)
+        target.chmod(0o600)
+        monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "")
+        assert not window_key.restore(tmp_path) and key
+    finally:
+        window_key._DIGESTS.update(held)
+
+
 def test_a_signed_url_opens_one_element_read_for_its_path_and_query(bare, client):
     from app.core import window_key
 
@@ -303,6 +332,35 @@ def test_a_command_that_declares_no_params_takes_none(client, window, monkeypatc
     monkeypatch.setattr(agents, "allowed", lambda: True)
     out = client.post("/mcp", json=rpc("run_command", {"id": "format.bold", "params": {"name": "x"}}), headers=session(client)).json()["result"]
     assert out["isError"] and "no params" in out["content"][0]["text"]
+
+
+def test_the_saved_switch_does_not_skip_the_question_for_run_command(client, window):
+    from app.services import agents
+
+    agents.set_allowed(True)
+    asked, out = ask(client, window, session(client), {}, {"allowed": False})
+    assert asked["tool"] == "run_command" and asked["answers"] == ["deny", "once"] and out["isError"]
+
+
+def test_the_saved_switch_still_covers_an_ordinary_tool(monkeypatch):
+    import asyncio
+
+    from app.routers import mcp
+    from app.services import agents
+
+    monkeypatch.setattr(agents, "allowed", lambda: True)
+    monkeypatch.setattr(mcp.bridge, "connected", lambda: False)
+    assert asyncio.run(mcp.consent(False, {"tool": "ordinary_tool", "what": "x"})) is None
+    for tool in ("run_command", "report"):
+        assert asyncio.run(mcp.consent(False, {"tool": tool, "what": "x"})) == mcp.NO_WINDOW, tool
+
+
+def test_a_report_from_an_agent_is_asked_even_when_agents_are_allowed(client, window, as_agent):
+    from app.services import agents
+
+    agents.set_allowed(True)
+    asked, reply = report_question(client, window, {"template": "d_missing", "data": {"records": [{"a": "1"}]}}, {"allowed": False}, as_agent)
+    assert asked["tool"] == "report" and asked["answers"] == ["deny", "once"] and reply.status_code == 403
 
 
 def test_questions_wait_at_most_ninety_seconds_and_four_at_a_time():

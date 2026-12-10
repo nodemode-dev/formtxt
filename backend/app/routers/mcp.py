@@ -212,14 +212,16 @@ async def attended(request: Request, work: Any) -> Any:
             return HUNG_UP
 
 
-async def consent(inapp: bool, ask: dict | None = None, every_time: bool = False) -> str | None:
+async def consent(inapp: bool, ask: dict | None = None, every_time: bool = False, window: bool = False) -> str | None:
     if agents.blocked():
         return agents.BLOCKED_REPLY
     tool = str((ask or {}).get("tool") or "run_command")
-    if inapp or (not every_time and (agents.allowed() or tool in ALWAYS_TOOLS)):
+    switch_covers = agents.allowed() and (window or tool not in NO_ALWAYS)
+    if inapp or (not every_time and (switch_covers or tool in ALWAYS_TOOLS)):
         return None
     if time.monotonic() < _declined.get(tool, 0.0):
-        return f"The person chose not to allow this {tool} just now. Ask them to allow it in the FormTxt window or to turn on Allow outside agents in Preferences, then retry."
+        hint = "" if tool in NO_ALWAYS else " or to turn on Allow outside agents in Preferences"
+        return f"The person chose not to allow this {tool} just now. Ask them to allow it in the FormTxt window{hint}, then retry."
     if not bridge.connected():
         return NO_WINDOW
     answers = [a for a in ANSWERS if a != "always" or (tool not in NO_ALWAYS and not every_time)]

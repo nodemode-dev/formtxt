@@ -28,7 +28,7 @@ Inside the formtxt repository `.mcp.json`, `.cursor/mcp.json` and `.codex/config
 2. Empty list or "No FormTxt window is open": ask the person to open FormTxt.
 3. "The engine is not running and could not be started": ask them to run `./formtxt`; the bridge's log is `formtxt-engine.log` in the temporary folder.
 4. No formtxt tools at all: the server is not registered in this client. Ask the person to run `./formtxt agents install`, then restart the client.
-5. "did not allow outside agents": the person declined in the window; they can turn on Allow outside agents in Preferences.
+5. "did not allow outside agents": the person declined in the window; ask them to answer the next question with Allow once (the Allow outside agents switch does not skip it).
 
 ## Claude Code inside FormTxt
 

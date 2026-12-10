@@ -31,7 +31,7 @@ Mail merge and reports: `merge.setQuery` with `path` (a full path to a SQLite fi
 
 ## Consent
 
-Outside agents are off until the person allows them. Each `run_command` asks the person in the FormTxt window, with every argument shown, and offers Deny or Allow once; until they answer it waits up to 90 seconds. A refusal holds for two minutes; the person can turn on Allow outside agents in Preferences at any time. Send only the params a command declares (`describe_command` lists them); a param that names a file or folder, or any value that looks like a path, is refused. A report that replaces an existing file is asked every time. `list_commands` and `describe_command` never ask. `GET http://127.0.0.1:8210/api/mcp/status` reports `live` (a window is connected) and `allowed`.
+Outside agents are off until the person allows them. Each `run_command` asks the person in the FormTxt window, with every argument shown, and offers Deny or Allow once; until they answer it waits up to 90 seconds. A refusal holds for two minutes. Allow outside agents in Preferences does not skip the question for `run_command` or a report. Send only the params a command declares (`describe_command` lists them); a param that names a file or folder, or any value that looks like a path, is refused. A report that replaces an existing file is asked every time. `list_commands` and `describe_command` never ask. `GET http://127.0.0.1:8210/api/mcp/status` reports `live` (a window is connected) and `allowed`.
 
 The Claude Code the person starts in FormTxt's own terminal dock is the window's own and is not asked.
 
@@ -42,7 +42,7 @@ The Claude Code the person starts in FormTxt's own terminal dock is the window's
 | The catalogue is empty | The window has not opened yet. Ask the person to open FormTxt (`./formtxt`, or the desktop app), wait a few seconds, list again |
 | No FormTxt window is open | Same: the engine runs but no window is connected |
 | The engine is not running and could not be started | Ask the person to run `./formtxt` in the formtxt folder |
-| did not allow outside agents | Ask them to allow it in the window or in Preferences, then retry once |
+| did not allow outside agents | Ask them to allow it in the window, then retry once |
 | No command has the id | Search again with `list_commands` |
 | did not answer the command within 60 seconds | The window is busy (a large import, a print); wait, then retry once |
 

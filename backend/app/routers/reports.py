@@ -236,8 +236,9 @@ async def run(body: Report, request: Request) -> dict:
     target = _target(body.out, body.format, body.overwrite)
     pinned = _folder_id(target)
     asked = _asked(body, target)
-    every_time = request.scope.get("formtxt_caller") != "window" and (target is not None or bool(body.data.path))
-    refusal = await mcp.attended(request, mcp.consent(agents.is_inapp(request.headers.get(agents.INAPP_HEADER)), asked, every_time))
+    by_window = request.scope.get("formtxt_caller") == "window"
+    every_time = not by_window and (target is not None or bool(body.data.path))
+    refusal = await mcp.attended(request, mcp.consent(agents.is_inapp(request.headers.get(agents.INAPP_HEADER)), asked, every_time, by_window))
     if refusal is mcp.HUNG_UP:
         raise HTTPException(499, "The caller went away before the person answered.")
     if refusal:
