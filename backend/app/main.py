@@ -9,13 +9,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config
+from app.core import agent_key, config, window_key
 from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.routers import blocks, commands, data, documents, formula, live, mcp, stock, system, templates
 from app.routers import ai, collab, exchange, objects, printing, proofing, refs, reports, review, versions
 from app.routers import claude_code, terminal
-from app.services import claude_code as _claude_service, terminal as _terminal_service
+from app.services import agents as _agents, claude_code as _claude_service, terminal as _terminal_service
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -42,16 +42,20 @@ def _clear_discovery() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     _write_discovery()
+    agent_key.issue(config.data_dir())
+    window_key.restore(config.data_dir())
+    window_key.announce(config.env("WINDOW_URL") or f"http://127.0.0.1:{config.port()}")
     _terminal_service.bind(asyncio.get_running_loop())
     yield
     _claude_service.stop(quiet=True)
     _terminal_service.close_all()
+    agent_key.withdraw()
     _clear_discovery()
 
 
 app = FastAPI(title=config.APP_TITLE, version=config.VERSION, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
-app.add_middleware(WindowKeyGuard)
+app.add_middleware(WindowKeyGuard, tab_token=lambda headers: _agents.is_inapp(headers.get(_agents.INAPP_HEADER)))
 app.add_middleware(LocalGuard, origins=config.cors_origins())
 app.include_router(system.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")

@@ -7,7 +7,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = f"http://127.0.0.1:{os.environ.get('FORMTXT_ENGINE_PORT', '8210')}/api/commands"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mcp_stdio import agent_headers  # noqa: E402
+
+BASE =f"http://127.0.0.1:{os.environ.get('FORMTXT_ENGINE_PORT', '8210')}/api/commands"
 MCP = f"http://127.0.0.1:{os.environ.get('FORMTXT_ENGINE_PORT', '8210')}/mcp"
 USAGE = "usage: ./formtxt cli list [text] | describe <id> | run <id> [key=value ...]"
 
@@ -21,7 +24,7 @@ def value(raw: str):
 
 def get(url: str, body: dict | None = None) -> dict:
     data = None if body is None else json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"content-type": "application/json"} if data else {}, method="POST" if data else "GET")
+    req = urllib.request.Request(url, data=data, headers={**({"content-type": "application/json"} if data else {}), **agent_headers()}, method="POST" if data else "GET")
     try:
         with urllib.request.urlopen(req, timeout=90) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -38,7 +41,7 @@ def get(url: str, body: dict | None = None) -> dict:
 
 
 def run_command(cid: str, params: dict) -> dict:
-    headers = {"content-type": "application/json", "mcp-protocol-version": "2025-11-25"}
+    headers = {"content-type": "application/json", "mcp-protocol-version": "2025-11-25", **agent_headers()}
     if os.environ.get("FORMTXT_INAPP_TOKEN"):
         headers["x-formtxt-inapp"] = os.environ["FORMTXT_INAPP_TOKEN"]
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run_command", "arguments": {"id": cid, "params": params}}}

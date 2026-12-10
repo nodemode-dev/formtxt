@@ -133,7 +133,7 @@ export function registerChartLink(reg: CommandRegistry, ed: DocEditor): void {
   reg.register({
     id: 'chart.linkSource', label: 'Link chart to a spreadsheet', group: 'Chart',
     description: 'Fill the selected chart (or a new one) from a .csv, .tsv or .xlsx file on this computer or in the library, and keep the link. With no path, opens a dialog. Library files are written as library:name.csv.',
-    params: [{ name: 'path', type: 'string', description: 'Absolute file path, or library:name.csv' }, { name: 'sheet', type: 'string', description: 'Sheet name for .xlsx; first sheet when empty' }],
+    params: [{ name: 'path', type: 'string', description: 'Absolute file path, or library:name.csv', path: true }, { name: 'sheet', type: 'string', description: 'Sheet name for .xlsx; first sheet when empty' }],
     run: (p) => { if (!p.path) { linkDialog(ed); return true; } return applyLink(ed, String(p.path), String(p.sheet ?? '')); },
   });
   reg.register({

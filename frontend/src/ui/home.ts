@@ -1,6 +1,7 @@
 import type { DocSummary } from '../engine/model';
 import { api, type TemplateSummary } from '../io/api';
 import { keyHeaders } from '../io/window-key';
+import { signedUrl } from '../io/signed-url';
 import { DEMOS, demoCommand, demoCover } from '../demos';
 import { Backstage, backstageMarkup, hicon } from './backstage';
 import { brandMark } from './brand';
@@ -695,7 +696,7 @@ ${backstageMarkup()}
       const n = el(`<button class="ft-card" type="button" data-template="${escapeHtml(t.id)}"><span class="ft-card-preview"><img alt="" decoding="async" loading="lazy" draggable="false"></span><span class="ft-card-body"><span class="ft-card-name"></span><span class="ft-card-meta"></span></span></button>`);
       setText(n.querySelector('.ft-card-name'), t.name);
       setText(n.querySelector('.ft-card-meta'), t.category);
-      (n.querySelector('img') as HTMLImageElement).src = `/api/templates/${encodeURIComponent(t.id)}/preview.svg`;
+      (n.querySelector('img') as HTMLImageElement).src = signedUrl(`/api/templates/${encodeURIComponent(t.id)}/preview.svg`);
       return n;
     };
     patchList(this.tplGrid, list.slice(0, 12), { key: (t) => t.id, create: card, update: () => undefined });
@@ -710,7 +711,7 @@ ${backstageMarkup()}
       setClass(n, 'is-locked', !!d.locked);
       if (d.locked) setText(n.querySelector('.ft-card-meta'), `Locked with a password · ${ago(d.modified)}`);
       const img = n.querySelector('img') as HTMLImageElement;
-      const src = `/api/documents/${d.id}/thumb.svg?v=${encodeURIComponent(String(d.modified))}`;
+      const src = signedUrl(`/api/documents/${d.id}/thumb.svg?v=${encodeURIComponent(String(d.modified))}`);
       if (img.getAttribute('src') !== src) img.src = src;
     };
     const make = (d: DocSummary): HTMLElement => {
@@ -780,7 +781,7 @@ class TemplatePreview extends Dialog {
       setText(dt, k); setText(dd, v);
       this.facts.append(dt, dd);
     }
-    this.img.src = `/api/templates/${encodeURIComponent(t.id)}/preview.svg`;
+    this.img.src = signedUrl(`/api/templates/${encodeURIComponent(t.id)}/preview.svg`);
     this.title.value = '';
     this.open(this.title);
   }

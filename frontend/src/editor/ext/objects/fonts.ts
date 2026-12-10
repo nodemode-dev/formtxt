@@ -2,6 +2,7 @@ import { Plugin } from 'prosemirror-state';
 import type { CommandRegistry } from '../../../engine/registry';
 import { api } from '../../../io/api';
 import { keyHeaders } from '../../../io/window-key';
+import { signedUrl } from '../../../io/signed-url';
 import { Dialog } from '../../../ui/dialog';
 import { el, patchList, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
@@ -55,7 +56,7 @@ async function loadLibrary(ed: DocEditor): Promise<LibraryFont[]> {
   for (const [key, face] of Array.from(faces)) {
     if (key.startsWith('lib:') && !files.has(key.slice(4))) { document.fonts.delete(face); faces.delete(key); }
   }
-  await Promise.all(out.fonts.map((f) => register(`lib:${f.file}`, f.family, `/api/objects/fonts/${encodeURIComponent(f.file)}`, f.weight, f.style)));
+  await Promise.all(out.fonts.map((f) => register(`lib:${f.file}`, f.family, signedUrl(`/api/objects/fonts/${encodeURIComponent(f.file)}`), f.weight, f.style)));
   const families = new Set(out.fonts.map((f) => f.family));
   for (const old of library) if (!families.has(old.family)) dropOption(ed, old.family);
   for (const f of out.fonts) addOption(ed, f.family);
@@ -107,7 +108,7 @@ export async function syncEmbedded(ed: DocEditor): Promise<Embedded[]> {
 export async function registerEmbedded(doc: FtxtDocument): Promise<void> {
   const list = ((doc.settings as unknown as { embeddedFonts?: Embedded[] }).embeddedFonts ?? []).filter((f) => f && typeof f.family === 'string' && typeof f.media === 'string');
   if (!list.length) return;
-  const loads = list.map((f) => register(`doc:${doc.id}:${f.media}`, f.family, `/api/objects/${encodeURIComponent(doc.id)}/file/${encodeURIComponent(f.media)}`, f.weight || 400, f.style || 'normal'));
+  const loads = list.map((f) => register(`doc:${doc.id}:${f.media}`, f.family, signedUrl(`/api/objects/${encodeURIComponent(doc.id)}/file/${encodeURIComponent(f.media)}`), f.weight || 400, f.style || 'normal'));
   await Promise.race([Promise.all(loads), wait(1500)]);
 }
 

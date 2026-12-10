@@ -1,9 +1,10 @@
 import { el, q, setText } from './dom';
+import { keyHeaders } from '../io/window-key';
 
 const FAILED = 'The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.';
 
 async function noticesText(): Promise<string> {
-  const res = await fetch('/api/notices');
+  const res = await fetch('/api/notices', { headers: keyHeaders() });
   if (!res.ok) throw new Error(res.statusText);
   return res.text();
 }

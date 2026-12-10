@@ -31,7 +31,7 @@ export async function exportPdf(ed: DocEditor, tagged: boolean, id: string): Pro
   if (!id && !doc) throw new Error('Open a document first.');
   const flag = `tagged=${tagged ? 'true' : 'false'}`;
   const res = id
-    ? await fetch(`/api/documents/${encodeURIComponent(id)}/export.pdf?${flag}`)
+    ? await fetch(`/api/documents/${encodeURIComponent(id)}/export.pdf?${flag}`, { headers: keyHeaders() })
     : await fetch(`/api/print/export.pdf?${flag}`, { method: 'POST', headers: { 'content-type': 'application/json', ...keyHeaders() }, body: JSON.stringify({ ...doc, _drawings: await drawings(ed).catch(() => ({ blocks: {}, shapes: {} })) }) });
   if (!res.ok) return fail(res);
   const blob = await res.blob();

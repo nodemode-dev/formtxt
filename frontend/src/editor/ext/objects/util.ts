@@ -1,4 +1,5 @@
 import { api } from '../../../io/api';
+import { signedUrl } from '../../../io/signed-url';
 import { type Dialog } from '../../../ui/dialog';
 import { el, escapeHtml, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
@@ -64,5 +65,5 @@ export async function uploadObjectFiles(docId: string, files: File[]): Promise<U
 }
 
 export function objectUrl(docId: string, name: string, download = ''): string {
-  return name && docId ? `/api/objects/${encodeURIComponent(docId)}/file/${encodeURIComponent(name)}${download ? `?download=${encodeURIComponent(download)}` : ''}` : '';
+  return name && docId ? signedUrl(`/api/objects/${encodeURIComponent(docId)}/file/${encodeURIComponent(name)}${download ? `?download=${encodeURIComponent(download)}` : ''}`) : '';
 }

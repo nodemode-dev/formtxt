@@ -30,6 +30,10 @@ export function connectBridge(reg: CommandRegistry): void {
         return;
       }
       try {
+        const declared = reg.get(msg.command)?.params ?? [];
+        const takes = new Set(declared.filter((p) => p.path !== true).map((p) => p.name));
+        const refused = Object.keys(msg.params ?? {}).filter((k) => !takes.has(k));
+        if (refused.length) throw new Error(`${msg.command} does not take ${refused.join(', ')} from an agent.`);
         const result = await asAgent(async () => reg.run(msg.command!, msg.params ?? {}));
         ws.send(JSON.stringify({ t: 'result', id: msg.id, ok: true, result: safe(result) }));
       } catch (e) {

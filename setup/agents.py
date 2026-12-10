@@ -90,6 +90,10 @@ def engine_tools():
         raise ValueError("TOOLS in backend/app/routers/mcp.py is not a list")
     tools = []
     for entry in listed.elts:
+        if isinstance(entry, ast.Call) and isinstance(entry.func, ast.Name) and entry.func.id == "_tool" and entry.args:
+            hints = {k.arg: ast.literal_eval(k.value) for k in entry.keywords if k.arg and k.arg.endswith("Hint")}
+            tools.append({"name": ast.literal_eval(entry.args[0]), "annotations": hints})
+            continue
         if not isinstance(entry, ast.Dict):
             raise ValueError("a TOOLS entry in backend/app/routers/mcp.py is not a dict")
         fields = {}

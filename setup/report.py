@@ -7,7 +7,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-URL = f"http://127.0.0.1:{os.environ.get('FORMTXT_ENGINE_PORT', '8210')}/api/reports/run"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mcp_stdio import agent_headers  # noqa: E402
+
+URL =f"http://127.0.0.1:{os.environ.get('FORMTXT_ENGINE_PORT', '8210')}/api/reports/run"
 USAGE = ("usage: ./formtxt report run template=<id> db=<path> sql=<select> [out=<file>] [mode=list|pages] [groupBy=<column>]"
          " [format=pdf|docx|ftxt] [overwrite=true] [title=<text>]")
 KEYS = {"template", "db", "sql", "out", "mode", "groupBy", "format", "overwrite", "title"}
@@ -41,7 +44,7 @@ def main(argv: list[str]) -> None:
         "overwrite": args.get("overwrite", "").lower() in ("1", "true", "yes"),
         "title": args.get("title", ""),
     }
-    headers = {"content-type": "application/json"}
+    headers = {"content-type": "application/json", **agent_headers()}
     token = os.environ.get("FORMTXT_INAPP_TOKEN", "")
     if token:
         headers["x-formtxt-inapp"] = token

@@ -3,10 +3,21 @@ set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMTXT_ROOT"
 pids=()
+export FORMTXT_WINDOW_URL="http://localhost:${FORMTXT_UI_PORT:-5210}"
+unset FORMTXT_WINDOW_CLAIM_CODE
+if [ -t 1 ] && [ -t 2 ]; then
+  FORMTXT_WINDOW_CLAIM_CODE="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+  export FORMTXT_WINDOW_CLAIM_CODE
+fi
 ( cd backend && exec ./boot_backend ) &
 pids+=($!)
-( cd frontend && exec ./boot_frontend ) &
+( cd frontend && exec env -u FORMTXT_WINDOW_CLAIM_CODE ./boot_frontend ) &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
 ft_say "frontend http://localhost:${FORMTXT_UI_PORT:-5210} · engine http://127.0.0.1:${FORMTXT_ENGINE_PORT:-8210}"
+if [ -n "${FORMTXT_WINDOW_CLAIM_CODE:-}" ]; then
+  ft_say "window ${FORMTXT_WINDOW_URL}/#claim=${FORMTXT_WINDOW_CLAIM_CODE}"
+else
+  ft_say "no terminal here, so no window address with a claim code: open the FormTxt app instead"
+fi
 wait

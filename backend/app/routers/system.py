@@ -1,7 +1,7 @@
 import platform
 import sys
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
 from app.core import config, window_key
@@ -51,13 +51,28 @@ def capabilities() -> dict:
 
 
 @router.post("/window/key")
-def claim_window_key() -> dict:
+async def claim_window_key(request: Request) -> dict:
     if window_key.stdout_mode():
         raise HTTPException(404, "Not Found")
-    key = window_key.claim()
+    if not window_key.STATE["claimed"] and not window_key.claim_printable():
+        raise HTTPException(404, window_key.CLAIM_CLOSED)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    code = body.get("code") if isinstance(body, dict) else None
+    key = window_key.claim(code)
     if key is None:
-        raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart FormTxt")
+        if window_key.STATE["claimed"] and window_key.code_matches(code):
+            raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart FormTxt")
+        raise HTTPException(403, window_key.CLAIM_CLOSED)
     return {"key": key}
+
+
+@router.post("/window/tickets")
+def window_tickets(request: Request) -> dict:
+    window_key.require(request)
+    return {"param": window_key.TICKET_PARAM, "key": window_key.ticket_key(), "step": window_key.TICKET_STEP}
 
 
 @router.get("/settings")

@@ -2,6 +2,7 @@ export interface CommandParam {
   name: string;
   type: 'string' | 'number' | 'boolean';
   description: string;
+  path?: boolean;
 }
 
 export interface Command {

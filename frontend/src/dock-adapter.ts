@@ -8,6 +8,10 @@ import { isMac } from './ui/dom';
 const LEAD = "Ask Claude about your document in the line below: draft a section, rewrite a paragraph, apply styles, add a table, check the spelling. It works through FormTxt's commands, every change shows here and in the window, and each one can be undone.";
 const ALWAYS_NOTE = 'An allowed agent runs FormTxt commands on the document you have open. You see each change happen and Undo reverses it. It can also run a report, which saves a file on this computer where the agent asks. You can change this in Preferences, under Privacy.';
 const CHOICES: ConsentChoice[] = ['deny', 'once', 'always'];
+const SAFE_CHOICES: ConsentChoice[] = ['deny', 'once'];
+const SETTLE_MS = 1000;
+let changedAt = 0;
+const changed = (): void => { changedAt = performance.now(); };
 
 type Reply = (result: Record<string, boolean>) => void;
 interface Asked { agent?: unknown; what?: unknown; answers?: unknown; always?: unknown; expiresAt?: unknown }
@@ -20,17 +24,20 @@ export const outsideAgents = {
   arrive(id: string, asked: Asked, reply: Reply): void {
     const held = waiting.get(id);
     if (held) { held.reply = reply; return; }
-    const offers = Array.isArray(asked.answers) ? CHOICES.filter((c) => (asked.answers as unknown[]).includes(c)) : CHOICES;
+    const offers = Array.isArray(asked.answers) ? CHOICES.filter((c) => (asked.answers as unknown[]).includes(c)) : SAFE_CHOICES;
     const request: ConsentRequest = {
       id, agent: typeof asked.agent === 'string' ? asked.agent : '', what: typeof asked.what === 'string' && asked.what ? asked.what : 'run FormTxt commands',
-      offers: offers.length ? offers : CHOICES, always: asked.always === 'agent' ? 'agent' : 'all', escape: 'deny', notes: [ALWAYS_NOTE],
+      offers: offers.length ? offers : SAFE_CHOICES, always: asked.always === 'agent' ? 'agent' : 'all', escape: 'deny', notes: [ALWAYS_NOTE],
       ...(typeof asked.expiresAt === 'number' ? { expires: Math.round(asked.expiresAt * 1000) } : {}),
     };
     waiting.set(id, { request, reply });
+    changed();
     for (const add of adders) add(request);
   },
   gone(id: string): void {
-    if (waiting.delete(id)) for (const withdraw of withdrawers) withdraw(id);
+    if (!waiting.delete(id)) return;
+    changed();
+    for (const withdraw of withdrawers) withdraw(id);
   },
   lost(): void {
     for (const id of [...waiting.keys()]) outsideAgents.gone(id);
@@ -42,6 +49,11 @@ export const outsideAgents = {
   },
   async answer(id: string, choice: ConsentChoice): Promise<void> {
     const held = waiting.get(id);
+    if (!held) return;
+    if (performance.now() - changedAt < SETTLE_MS || !held.request.offers.includes(choice)) {
+      window.setTimeout(() => { if (waiting.get(id) === held) for (const add of adders) add(held.request); }, 0);
+      return;
+    }
     waiting.delete(id);
     held?.reply(choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true });
   },
