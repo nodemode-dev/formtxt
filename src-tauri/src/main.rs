@@ -24,6 +24,8 @@ fn system_fonts() -> Vec<String> {
 mod engine_start;
 mod packaged;
 mod reveal;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
 #[cfg(windows)]
@@ -157,6 +159,8 @@ fn open_main(handle: &tauri::AppHandle, url: tauri::Url, key: Option<String>) ->
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     let app = tauri::Builder::default()
         .manage(window_state::Memory::default())
