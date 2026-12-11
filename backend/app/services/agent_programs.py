@@ -13,8 +13,10 @@ PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash"},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
+    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
 }
-TABS = ("codex", "cursor", "antigravity")
+TABS = ("codex", "cursor", "antigravity", "grok")
+OWN_FOLDER = ("antigravity", "grok")
 MCP_URL_VAR = "FORMTXT_MCP_URL"
 SERVER = "formtxt_tab"
 _cache: dict = {"at": 0.0, "value": None}
@@ -31,7 +33,14 @@ def tab_folder(kind: str) -> Path:
 
 
 def _mcp_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+    return folder / ".mcp.json" if folder.name == "grok" else folder / ".agents" / "mcp_config.json"
+
+
+def _entry(folder: Path, port: int, token: str) -> dict:
+    url = f"http://127.0.0.1:{port}/mcp"
+    if folder.name == "grok":
+        return {"type": "http", "url": url, "headers": {agents.INAPP_HEADER: token}}
+    return {"serverUrl": url, "headers": {agents.INAPP_HEADER: token}}
 
 
 def _servers(path: Path) -> dict:
@@ -52,7 +61,7 @@ def _replace(path: Path, data: dict) -> None:
 def write_tab_entry(folder: Path, port: int, token: str) -> None:
     path = _mcp_file(folder)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[SERVER] = {"serverUrl": f"http://127.0.0.1:{port}/mcp", "headers": {agents.INAPP_HEADER: token}}
+    data.setdefault("mcpServers", {})[SERVER] = _entry(folder, port, token)
     _replace(path, data)
 
 
@@ -131,7 +140,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
         raise LookupError(claude_code.said(found))
     path = found.path
     argv = agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
-    own = tab_folder(kind) if kind == "antigravity" else None
+    own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = str(own) if own else claude_code.workdir(document_folder)
     if kind == "cursor":
         cursor_config(folder)
