@@ -105,8 +105,12 @@ def test_a_start_left_to_the_command_interpreter_refuses_a_path_it_would_read_as
 @pytest.mark.parametrize("word", ["two words", ""])
 def test_a_program_in_a_folder_with_a_space_refuses_a_word_the_interpreter_would_unquote(tmp_path, word):
     shim = _shim(tmp_path / "with space", PLAIN, None)
-    with pytest.raises(agent_lookup.CommandLineRefused):
-        agent_lookup.start_argv([str(shim), "--version", word], CMD, "win32")
+    short = agent_lookup.short_name(str(shim))
+    if short == str(shim):
+        with pytest.raises(agent_lookup.CommandLineRefused):
+            agent_lookup.start_argv([str(shim), "--version", word], CMD, "win32")
+    else:
+        assert agent_lookup.start_argv([str(shim), "--version", word], CMD, "win32") == ["cmd.exe", "/c", short, "--version", word]
 
 
 def test_a_program_in_a_folder_with_a_space_takes_plain_words(tmp_path):
