@@ -12,6 +12,7 @@ import { el, patchList, q, setClass, setHidden, setText } from '../dom';
 import { icon } from '../icons';
 import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
+import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
 import { THEMES, readChoice, setAccent, setIntensity, setTheme } from '../themes';
 import { buttonRow, checkRow, colorRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
 import { PrefsShell } from './dialog-shell';
@@ -114,6 +115,8 @@ class PrefsDialog {
   private readonly dirRow = textRow('Engine data folder', { onCommit: () => undefined });
   private readonly copyDir = el<HTMLButtonElement>('<button type="button" class="ft-btn">Copy path</button>');
   private readonly storeNote = nt('', true);
+  private readonly menuEntryRow = toggleRow('Add to the applications menu (AppImage)', (v) => { void setDesktopEntry(v).catch(fail); });
+  private readonly menuEntryGroup = grp('Applications menu', this.menuEntryRow.el, nt('FormTxt adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
   private readonly resetBtn = el<HTMLButtonElement>('<button type="button" class="ft-btn danger">Reset All Preferences...</button>');
   private readonly resetCancel = el<HTMLButtonElement>('<button type="button" class="ft-btn ft-prefs-invisible">Cancel</button>');
 
@@ -235,11 +238,13 @@ class PrefsDialog {
     const net = el('<div class="ft-prefs-net"></div>');
     net.appendChild(networkPreference());
 
+    this.menuEntryGroup.hidden = true;
     this.add('General',
       grp('Startup', this.homeRow.el, nt('Home lists your recent documents and templates. With this off, FormTxt starts on the empty workspace; Home is one click away (the Home button). Takes effect the next time FormTxt starts.')),
       grp('Personalize', this.nameRow.el, this.initialsNote, nt('The name is used as the author of new documents, in version history, on comments and tracked changes, and as your name when you share a document. Comments and tracked changes in a window that is already open pick the new name up after FormTxt restarts.')),
       grp('Settings storage', dirField, this.storeNote, nt('Documents, templates, versions and engine settings live in this folder. The window\'s own preferences (this page, the theme, the rail) stay in this browser or app window.')),
-      grp('Reset', resetRow, nt('Resets this page, the theme and accent, the shortcuts and the toolbar layout kept in this window. Your documents, your name and the engine\'s saved keys are kept. FormTxt reloads.')));
+      grp('Reset', resetRow, nt('Resets this page, the theme and accent, the shortcuts and the toolbar layout kept in this window. Your documents, your name and the engine\'s saved keys are kept. FormTxt reloads.')),
+      this.menuEntryGroup);
     this.add('Interface',
       grp('Theme', this.grid, nt('Theme and accent are shared with other NodeMode apps on this device.'), this.autoRow.el, cols(this.lightRow.el, this.darkRow.el), nt('Match System Appearance switches between the light and dark theme chosen here when the appearance of the computer changes; picking a theme by hand stays until the next change.'), this.accentRow.el, this.intensityRow.el, nt('Intensity sets how strongly the accent tints what it marks, such as selected rows and the Home banner; 100% is the design\'s.')),
       grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).')),
@@ -448,7 +453,13 @@ class PrefsDialog {
   }
 
   private async refreshAll(): Promise<void> {
-    await Promise.all([this.refreshEngine(), this.refreshCloud(), this.refreshAi(), this.syncAddins(), this.refreshCapabilities()]);
+    await Promise.all([this.refreshEngine(), this.refreshCloud(), this.refreshAi(), this.syncAddins(), this.refreshCapabilities(), this.refreshMenuEntry()]);
+  }
+
+  private async refreshMenuEntry(): Promise<void> {
+    const s = await desktopEntryStatus(true);
+    setHidden(this.menuEntryGroup, !s?.appimage);
+    if (s?.appimage) this.menuEntryRow.set(s.enabled);
   }
 
   private async refreshEngine(): Promise<void> {

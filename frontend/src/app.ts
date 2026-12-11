@@ -23,6 +23,7 @@ import { formtxtDock } from './dock-adapter';
 import { cmdStateChanged, setCmdState } from './ui/shell/cmd';
 import { Shortcuts } from './ui/shortcuts';
 import { toast } from './ui/toast';
+import { desktopEntryNotice } from './ui/desktop-entry';
 
 type Theme = 'dark' | 'light';
 
@@ -305,6 +306,7 @@ export async function startApp(): Promise<void> {
 
   await Promise.all([fontsReady(), Promise.race([home.load().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))])]);
   revealApp();
+  void desktopEntryNotice();
 
   const st = shell.status;
   const stop = delayedIndicator(() => st.setEngine('Connecting to the engine', false), () => undefined);
