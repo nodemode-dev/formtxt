@@ -45,6 +45,7 @@
 .ft-prefs-sec.is-folded .ft-prefs-chev { rotate: -90deg; }
 .ft-prefs-secbody { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; }
 .ft-prefs-secbody[hidden] { display: none; }
+.ft-prefs-group[hidden] { display: none; }
 .ft-prefs-group { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: 12px 14px 14px; border: 0; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-tertiary) 55%, var(--bg-secondary)); box-shadow: var(--shadow-sm); }
 .ft-prefs-label { margin: 0; color: var(--accent-color); font-size: var(--ft-11); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; }
 .ft-prefs-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 46%); align-items: center; column-gap: 12px; padding: 4px 0; color: var(--text-secondary); font: 400 12.5px var(--font-ui); }
