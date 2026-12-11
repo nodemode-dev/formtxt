@@ -13,8 +13,9 @@ import { icon } from '../icons';
 import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
 import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
+import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
 import { THEMES, readChoice, setAccent, setIntensity, setTheme } from '../themes';
-import { buttonRow, checkRow, colorRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
+import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
 import { PrefsShell } from './dialog-shell';
 import { RAIL_KEY, UI_FONT_SIZES, ZOOM_CHOICES, applyPrefs, loadPrefs, updatePrefs, type Prefs, type UiFontSize } from './store';
 
@@ -127,6 +128,8 @@ class PrefsDialog {
   private readonly accentRow = colorRow('Accent color', (hex) => { setAccent(hex); this.syncTheme(); });
   private readonly intensityRow = sliderRow('Accent intensity (%)', 0, 150, 5, (v) => setIntensity(v / 100), { def: 100 });
   private readonly sizeRow = selectRow('Interface text size', UI_FONT_SIZES.map(([k, t]) => [k, t] as const), (v) => this.change({ uiFontSize: v as UiFontSize }));
+  private readonly scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((v) => [String(v), `${Math.round(v * 100)}%`] as const), ['custom', 'Custom']], (v) => { if (v !== 'custom') void setScale(Number(v)).then((s) => this.syncScaleRows(s)).catch(fail); });
+  private readonly scaleCustomRow = numberRow('Custom size (%)', UI_SCALE_MIN * 100, UI_SCALE_MAX * 100, 5, (v) => { void setScale(v / 100).then((s) => this.syncScaleRows(s)).catch(fail); });
   private readonly animRow = toggleRow('Animations', (v) => this.change({ reduceMotion: !v }));
 
   private readonly rulerRow = toggleRow('Ruler', (v) => this.live('view.ruler', undefined, v !== this.rulerShown()));
@@ -200,6 +203,7 @@ class PrefsDialog {
   private readonly privacyNote = nt('', true);
 
   constructor() {
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.syncScaleRows((e as CustomEvent<{ scale: number }>).detail.scale));
     const shell = this.shell;
     const frame = shell.frame;
     const rule = <K extends string>(map: Map<K, Row<boolean>>, key: K, label: string, set: (v: boolean) => void): HTMLElement => {
@@ -247,7 +251,7 @@ class PrefsDialog {
       this.menuEntryGroup);
     this.add('Interface',
       grp('Theme', this.grid, nt('Theme and accent are shared with other NodeMode apps on this device.'), this.autoRow.el, cols(this.lightRow.el, this.darkRow.el), nt('Match System Appearance switches between the light and dark theme chosen here when the appearance of the computer changes; picking a theme by hand stays until the next change.'), this.accentRow.el, this.intensityRow.el, nt('Intensity sets how strongly the accent tints what it marks, such as selected rows and the Home banner; 100% is the design\'s.')),
-      grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).')),
+      grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).'), this.scaleRow.el, this.scaleCustomRow.el, nt('Interface size makes the whole window larger or smaller: menus, ribbon, panels and the page together. A custom size can be 50 to 200%. View, Interface Size has the same steps.')),
       grp('Motion', this.animRow.el));
     this.add('Display',
       grp('Document view', this.rulerRow.el, this.pagelessRow.el, this.multiRow.el, nt('These act on the open document. Ruler shows or hides the ruler above the page; side by side needs every page to be the same size.', true)),
@@ -502,6 +506,12 @@ class PrefsDialog {
     this.gridStepRow.set(p.gridSpacing);
     this.gridStepRow.setEnabled(p.gridlines);
     this.zoomRow.set(String(p.startZoom));
+    this.syncScaleRows(readScale());
+  }
+
+  private syncScaleRows(scale: number): void {
+    this.scaleRow.set(UI_SCALE_PRESETS.some((v) => v === scale) ? String(scale) : 'custom');
+    this.scaleCustomRow.set(Math.round(scale * 100));
   }
 
   private syncTheme(): void {
@@ -730,6 +740,10 @@ export function registerPrefsCommands(): void {
       description: `Open Preferences at the ${s.name} section.`,
       run: () => { openPreferences(s.name); return true; },
     });
+  }
+  for (const [id, label, step] of [['view.interfaceZoomIn', 'Interface Size: Zoom In', zoomIn], ['view.interfaceZoomOut', 'Interface Size: Zoom Out', zoomOut], ['view.interfaceActualSize', 'Interface Size: Actual Size', zoomReset]] as const) {
+    if (commands.has(id)) continue;
+    commands.register({ id, label, group: 'View', description: 'Make the whole window larger or smaller, or bring it back to 100%. Preferences, Interface has the presets and a custom size.', run: () => step() });
   }
 }
 
