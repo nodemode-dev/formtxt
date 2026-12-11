@@ -16,7 +16,7 @@
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python%20%2B%20FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v0.40.0" src="https://img.shields.io/badge/status-Live%20--%20v0.40.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -97,17 +97,17 @@ Version 0.39.1 · Apache-2.0 · macOS, Windows, Linux (browser, or the desktop a
   </tr>
 </table>
 
-**Themes:** dark and light themes for the window, among them High Contrast and AMOLED Black, which is true black for OLED screens. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting. Dark Page on the View tab darkens the page itself.
+**Themes:** 26 dark and light themes for the window, among them FORM-DARK and AMOLED Black, which is true black for OLED screens; a new install starts in FORM-DARK with FormTxt's blue accent, and text on the accent turns black or white so it stays readable. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting; Preferences, Accessibility still offers High Contrast. Dark Page on the View tab darkens the page itself. **Interface size** (Preferences, Interface, or View > Interface Size) makes the whole window larger or smaller, from 50 to 200%.
 
 ## Built for agents
 
-The editor's commands live in one catalogue, and the window and the terminal call the same ones.
+The editor's commands live in one catalogue, and the window and the terminal call the same ones. The terminal dock (View > Terminal) opens shells, Claude Code tabs with FormTxt's commands attached, a Chat tab, and Codex, Cursor, Antigravity and Grok tabs when those programs are on this computer; each program is your own install. A program that is missing gets an Install button in the dock (and View > Install Agent Program), which runs its maker's installer in a dock tab with the command shown.
 
 ```sh
 ./formtxt cli list                                                  # the command catalogue
 ./formtxt cli describe tools.stats                                  # one command and its arguments
 ./formtxt cli run edit.replaceAll find=draft replace=final          # run a command in the open window, as an outside agent
-./formtxt mcp                                                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formtxt mcp                                                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
 ./formtxt agents install                                            # register that server and the formtxt-driving skill for this user
 ```
 
@@ -172,7 +172,7 @@ cd formtxt
 On Windows use `formtxt_oc_install.bat` then `formtxt.bat`. The engine listens on 127.0.0.1:8210 only; `FORMTXT_UI_PORT`, `FORMTXT_ENGINE_PORT` and `FORMTXT_DATA_DIR` (default `~/FormTxt`) override the ports and the library folder.
 
 > [!IMPORTANT]
-> **Status:** released. FormTxt is built and bundled for macOS, Windows and Linux and has been tested on all three.
+> **Status:** released. FormTxt is built and released for macOS, Windows and Linux.
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
 
@@ -195,4 +195,4 @@ FormTxt is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Ap
 
 <sub>Screenshot content: a CC0 photo from Poly Haven and an original sample document.</sub>
 
-<sub>Microsoft, Word and Office are trademarks of the Microsoft group of companies. Google Docs and Antigravity are trademarks of Google LLC. FormTxt is not affiliated with or endorsed by Microsoft or Google; the names describe file formats, key sets and compatibility only. Claude Code, Codex and Cursor are trademarks of Anthropic, OpenAI and Anysphere respectively; they and Antigravity are named only as MCP clients FormTxt works with.</sub>
+<sub>Microsoft, Word and Office are trademarks of the Microsoft group of companies. Google Docs and Antigravity are trademarks of Google LLC. FormTxt is not affiliated with or endorsed by Microsoft or Google; the names describe file formats, key sets and compatibility only. Claude Code, Codex and Cursor are trademarks of Anthropic, OpenAI and Anysphere respectively, and Grok and Grok Build are trademarks of xAI; they and Antigravity are named only as MCP clients FormTxt works with.</sub>
