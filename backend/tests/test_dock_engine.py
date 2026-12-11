@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -98,5 +99,9 @@ def test_the_engine_names_the_entry_for_its_own_tabs_formtxt_tab():
 
     config = json.loads(claude_code.inapp_mcp_config(ENGINE_PORT))
     assert list(config["mcpServers"]) == ["formtxt_tab"] == [agent_programs.SERVER]
-    line = " ".join(claude_code.terminal_argv("claude", ENGINE_PORT, None, None))
-    assert "--allowedTools mcp__formtxt_tab " in line and '"formtxt_tab"' in line and '"formtxt"' not in line
+    conf = claude_code.inapp_mcp_file("named", ENGINE_PORT)
+    line = " ".join(claude_code.terminal_argv("claude", conf, None, None))
+    assert "--allowedTools mcp__formtxt_tab " in line and f"--mcp-config {conf} " in line and '"formtxt' not in line
+    assert json.loads(open(conf, encoding="utf-8").read()) == config
+    claude_code.forget_files("named")
+    assert not os.path.exists(conf)

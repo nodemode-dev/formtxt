@@ -104,9 +104,21 @@ def report(fresh: bool = False) -> dict:
     return {"claude": {**claude_code.info(fresh=fresh), "title": "Claude Code"}, **_cache["value"]}
 
 
-def codex_args(port: int) -> list[str]:
+def codex_args(port: int, plain: bool = False) -> list[str]:
+    if plain:
+        return ["-c", f"mcp_servers.{SERVER}.url=http://127.0.0.1:{port}/mcp",
+                "-c", f"mcp_servers.{SERVER}.env_http_headers.{agents.INAPP_HEADER}={claude_code.INAPP_VAR}"]
     return ["-c", f'mcp_servers.{SERVER}.url="http://127.0.0.1:{port}/mcp"',
             "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{agents.INAPP_HEADER}"="{claude_code.INAPP_VAR}"}}']
+
+
+def tab_argv(kind: str, path: str, port: int) -> list[str]:
+    try:
+        return agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
+    except agent_lookup.CommandLineRefused:
+        if kind != "codex" or not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv([path] + codex_args(port, plain=True))
 
 
 def cursor_config(folder: str) -> str | None:
@@ -139,7 +151,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
     path = found.path
-    argv = agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
+    argv = tab_argv(kind, path, port)
     own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = str(own) if own else claude_code.workdir(document_folder)
     if kind == "cursor":

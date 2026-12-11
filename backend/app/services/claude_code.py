@@ -6,6 +6,8 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
+from pathlib import Path
 
 from app.core import config
 from app.services import agent_lookup, agents, terminal
@@ -25,7 +27,80 @@ APP_NOTE = ("You are answering in FormTxt, a document editor, inside a panel nex
             "FormTxt data folder. To edit the open document use the formtxt MCP server's tools.")
 PERMISSION_WAIT = 600
 LOG_KEEP = 3000
+BESIDE = ".formtxt-tab"
+PASTE = ("\x1b[200~", "\x1b[201~")
+FILES: dict[str, list[Path]] = {}
 _cache: dict = {"at": 0.0, "value": None}
+
+
+def _private_file(path: Path, text: str) -> Path:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def own_file(owner: str, suffix: str, text: str) -> str:
+    folder = config.data_dir() / "agent-files"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _private_file(folder / f"{uuid.uuid4().hex[:16]}{suffix}", text)
+    FILES.setdefault(owner, []).append(path)
+    return str(path)
+
+
+def forget_files(owner: str) -> None:
+    for gone in FILES.pop(owner, []):
+        try:
+            gone.unlink()
+            if gone.parent.name == BESIDE:
+                gone.parent.rmdir()
+        except OSError:
+            pass
+
+
+def beside(folder: str, owner: str, *paths: str) -> list[str]:
+    home = Path(folder) / BESIDE
+    home.mkdir(mode=0o700, exist_ok=True)
+    out = []
+    for path in paths:
+        copy = _private_file(home / f"{uuid.uuid4().hex[:16]}{Path(path).suffix}", Path(path).read_text(encoding="utf-8"))
+        FILES.setdefault(owner, []).append(copy)
+        out.append(os.path.join(BESIDE, copy.name))
+    return out
+
+
+def launch(words, note_text: str, mcp_file: str | None, owner: str, folder: str, prompt: str | None = None) -> tuple[list[str], str | None]:
+    try:
+        return agent_lookup.start_argv(words(mcp_file, None, prompt)), None
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    note = own_file(owner, ".txt", note_text)
+    try:
+        return agent_lookup.start_argv(words(mcp_file, note, prompt)), None
+    except agent_lookup.CommandLineRefused:
+        pass
+    copies = beside(folder, owner, *[p for p in (mcp_file, note) if p])
+    mcp_file, note = (copies[0], copies[1]) if mcp_file else (None, copies[0])
+    try:
+        return agent_lookup.start_argv(words(mcp_file, note, prompt)), None
+    except agent_lookup.CommandLineRefused:
+        if not prompt:
+            raise
+    return agent_lookup.start_argv(words(mcp_file, note, None)), prompt
+
+
+def type_when_ready(session: terminal.Session, text: str, limit: float = 45.0) -> None:
+    def wait() -> None:
+        started, seen, still = time.time(), "", 0.0
+        while session.alive and time.time() - started < limit:
+            time.sleep(0.3)
+            now = session.scrollback()[-2000:]
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                terminal.write(session.id, PASTE[0] + text + PASTE[1] + "\r")
+                return
+    threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
 def child_env(path: str | None = None) -> dict:
@@ -306,15 +381,25 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
         with AGENT.lock:
             AGENT.log.clear()
     AGENT.mode = mode
-    args = [found["path"], "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode], "--append-system-prompt", NOTE if config.from_source() else APP_NOTE]
-    conf = mcp_config()
-    if port:
-        args += ["--mcp-config", inapp_mcp_config(port), "--strict-mcp-config"]
-    elif conf:
-        args += ["--mcp-config", conf]
-    if AGENT.session:
-        args += ["--resume", AGENT.session]
+    note_text = NOTE if config.from_source() else APP_NOTE
+
+    def words(conf: str | None, note: str | None, _prompt: str | None) -> list[str]:
+        args = [found["path"], "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode]]
+        args += ["--append-system-prompt-file", note] if note else ["--append-system-prompt", note_text]
+        if conf:
+            args += ["--mcp-config", conf] + (["--strict-mcp-config"] if port else [])
+        if AGENT.session:
+            args += ["--resume", AGENT.session]
+        return args
+
+    forget_files("chat")
+    try:
+        argv, _ = launch(words, note_text, inapp_mcp_file("chat", port) if port else mcp_config(), "chat", str(config.work_dir()))
+    except OSError as exc:
+        forget_files("chat")
+        set_state("exited")
+        raise RuntimeError(f"Claude Code could not start: {exc}")
     AGENT.gen += 1
     gen = AGENT.gen
     AGENT.stderr_tail.clear()
@@ -324,10 +409,11 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     agents.revoke(AGENT.token)
     AGENT.token = agents.issue() if port else ""
     try:
-        proc = subprocess.Popen(agent_lookup.start_argv(args), cwd=str(config.work_dir()), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+        proc = subprocess.Popen(argv, cwd=str(config.work_dir()), env=child_env(found["path"]) | ({INAPP_VAR: AGENT.token} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     except OSError as exc:
         agents.revoke(AGENT.token)
         AGENT.token = ""
+        forget_files("chat")
         set_state("exited")
         raise RuntimeError(f"Claude Code could not start: {exc}")
     AGENT.proc = proc
@@ -353,6 +439,7 @@ def stop(quiet: bool = False) -> dict:
     AGENT.proc = None
     agents.revoke(AGENT.token)
     AGENT.token = ""
+    forget_files("chat")
     for gate in list(AGENT.waiting.values()):
         gate["allow"] = False
         gate["event"].set()
@@ -394,13 +481,22 @@ def terminal_env(token: str, path: str | None = None, extra: dict | None = None)
     return agent_lookup.child_env(path, base=terminal.base_env(), front=[config.REPO_DIR], extra={INAPP_VAR: token} | (extra or {}), shell_timeout=SHELL_WAIT)
 
 
-def terminal_argv(path: str, port: int, prompt: str | None, resume: str | None) -> list[str]:
-    cmd = [path, "--mcp-config", inapp_mcp_config(port), "--allowedTools", f"mcp__{TAB_SERVER}", "--append-system-prompt", TERMINAL_NOTE]
+def inapp_mcp_file(owner: str, port: int) -> str:
+    return own_file(owner, ".json", inapp_mcp_config(port))
+
+
+def terminal_words(path: str, mcp_file: str, note: str | None, prompt: str | None, resume: str | None) -> list[str]:
+    cmd = [path, "--mcp-config", str(mcp_file), "--allowedTools", f"mcp__{TAB_SERVER}"]
+    cmd += ["--append-system-prompt-file", note] if note else ["--append-system-prompt", TERMINAL_NOTE]
     if resume:
         cmd += ["--strict-mcp-config", "--resume", resume]
     if prompt:
         cmd += ["--", prompt]
-    return agent_lookup.start_argv(cmd)
+    return cmd
+
+
+def terminal_argv(path: str, mcp_file: str, prompt: str | None, resume: str | None) -> list[str]:
+    return agent_lookup.start_argv(terminal_words(path, mcp_file, None, prompt, resume))
 
 
 def workdir(document_folder: str | None = None) -> str:
@@ -413,7 +509,7 @@ def open_terminal(port: int, prompt: str | None = None, resume: str | None = Non
         running = terminal.live_claude()
         if running is not None and not fresh and not resume:
             if prompt:
-                terminal.write(running.id, prompt.replace("\r\n", "\n").replace("\r", "\n") + "\r")
+                terminal.write(running.id, PASTE[0] + prompt.replace("\r\n", "\n").replace("\r", "\n") + PASTE[1] + "\r")
             return running.describe()
         found = usable("claude")
         if found.state != "runs":
@@ -422,10 +518,17 @@ def open_terminal(port: int, prompt: str | None = None, resume: str | None = Non
         title = "Claude Code (from Chat)" if resume else "Claude Code"
         folder = str(config.work_dir()) if resume else workdir(document_folder)
         token = agents.issue()
+        owner = uuid.uuid4().hex
         try:
-            session = terminal.open_session(folder, cols, rows, title, terminal_argv(path, port, prompt, resume), terminal_env(token, path), "claude")
+            conf = inapp_mcp_file(owner, port)
+            cmd, later = launch(lambda m, n, p: terminal_words(path, m, n, p, resume), TERMINAL_NOTE, conf, owner, folder, prompt)
+            session = terminal.open_session(folder, cols, rows, title, cmd, terminal_env(token, path), "claude")
         except BaseException:
+            forget_files(owner)
             agents.revoke(token)
             raise
         session.on_close.append(lambda: agents.revoke(token))
+        session.on_close.append(lambda: forget_files(owner))
+        if later:
+            type_when_ready(session, later)
         return session.describe()
