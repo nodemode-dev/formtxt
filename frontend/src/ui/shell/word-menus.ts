@@ -193,6 +193,7 @@ export function wordMenus(recent: () => Array<{ id: string; title: string }>): M
       'view.draw', 'view.toggleTheme', 'view.darkPage', '-',
       'review.panel', 'versions.panel', 'access.panel', 'speech.panel', 'ai.togglePanel', '-',
       'view.terminal', 'view.newTerminal', 'agent.claudeCode', 'agent.chat',
+      SM('Install Agent Program', ['terminal.install.claude', 'terminal.install.codex', 'terminal.install.cursor', 'terminal.install.antigravity', 'terminal.install.grok']),
     ] },
     { label: 'Insert', items: [
       SM('Break', BREAKS), SM('Page Number', PAGE_NUMBERS), 'insert.headerFooter', 'insert.coverPage', '-',

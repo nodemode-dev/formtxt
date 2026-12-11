@@ -133,6 +133,7 @@ export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity'
       close: (id) => term.closeTerminal(id),
       channel: (id) => socketChannel(socketTo(`/terminal/${encodeURIComponent(id)}/stream`)),
     },
+    install: async (kind, o) => (await term.installAgent(kind, o.cols, o.rows)) as DockTerminal,
     agentStatus: async () => {
       try { return await api.get<DockAgentStatus>('/agents/status'); } catch (err) {
         if (!(err instanceof EngineError) || err.status !== 404) return null;

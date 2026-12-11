@@ -1,5 +1,6 @@
 import asyncio
 import json
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
@@ -44,6 +45,23 @@ def window_status(request: Request, fresh: bool = False) -> dict:
 def programs_status(request: Request, fresh: bool = False) -> dict:
     require_local(request)
     return agent_programs.report(fresh=fresh)
+
+
+class InstallBody(BaseModel):
+    kind: Literal["claude", "codex", "cursor", "antigravity", "grok"]
+    cols: int = Field(100, ge=10, le=500)
+    rows: int = Field(30, ge=4, le=200)
+
+
+@programs_router.post("/install")
+def programs_install(body: InstallBody, request: Request) -> dict:
+    require_local(request)
+    try:
+        return agent_programs.install_tab(body.kind, body.cols, body.rows)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"The install could not start: {exc}")
 
 
 @router.post("/start")

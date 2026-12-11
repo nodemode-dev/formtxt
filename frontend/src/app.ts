@@ -276,6 +276,9 @@ export async function startApp(): Promise<void> {
   commands.register({ id: 'view.newTerminal', label: 'New Terminal', group: 'View', description: 'Open a new shell tab in the terminal dock.', run: async () => { await dock.newTerminal(); return true; } });
   commands.register({ id: 'agent.claudeCode', label: 'Claude Code', group: 'Agent', description: 'Open Claude Code in a tab of the terminal dock, with FormTxt\'s commands attached, or hide the dock while it shows Claude Code.', run: async () => { await dock.toggleKind('claude'); return dock.isShowing('claude'); } });
   commands.register({ id: 'agent.chat', label: 'Chat with Claude', group: 'Agent', description: 'Open the Chat tab of the terminal dock and talk with Claude about your document, or hide the dock while it shows the chat.', run: async () => { await dock.toggleKind('chat'); return dock.isShowing('chat'); } });
+  for (const [kind, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const) {
+    commands.register({ id: `terminal.install.${kind}`, label: `Install ${name}`, group: 'Agent', description: `Run the official installer for ${name} in a new tab of the terminal dock, with the command shown. When it finishes, FormTxt looks for ${name} again and opens it.`, run: () => dock.install(kind) });
+  }
   setCmdState('view.terminal', { icon: 'terminal', checked: () => dock.isOpen() });
   setCmdState('view.newTerminal', { icon: 'plus' });
   setCmdState('agent.claudeCode', { icon: 'agent', checked: () => dock.isShowing('claude') });
