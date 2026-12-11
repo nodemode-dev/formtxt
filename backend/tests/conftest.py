@@ -29,6 +29,7 @@ WINDOW_ORIGINS = ["http://localhost:5210", "http://127.0.0.1:5210", "http://loca
 WS_PATH = "/api/live"
 VERSION_SITES = [
     ("README.md", r"^Version (\S+) ·"),
+    ("README.md", r"badge/status-Live%20--%20v([0-9.]+)-"),
     ("backend/app/__init__.py", r'^__version__ = "([^"]+)"'),
     ("frontend/package.json", r'^  "version": "([^"]+)"'),
     ("frontend/src/version.ts", r"^export const VERSION = '([^']+)'"),
@@ -130,7 +131,7 @@ def repo_versions():
     for rel, pattern in VERSION_SITES:
         text = (REPO / rel).read_text(encoding="utf-8")
         match = re.search(pattern, text, re.MULTILINE)
-        found[rel] = match.group(1) if match else None
+        found[rel if rel not in found else f"{rel} {pattern}"] = match.group(1) if match else None
     return found
 
 
