@@ -9,7 +9,7 @@ import { Home } from './ui/home';
 import { icon } from './ui/icons';
 import { mountShell, type Shell } from './shell';
 import { applyPrefs, openPreferences, registerPrefsCommands } from './ui/prefs/dialog';
-import { isLightTheme, readChoice, setTheme as setThemeId } from './ui/themes';
+import { DEFAULT_THEME, isLightTheme, readChoice, setTheme as setThemeId } from './ui/themes';
 import { DocEditor } from './editor/editor';
 import { registerEditorCommands } from './editor/register';
 import { registerExtensions } from './editor/ext/index';
@@ -43,9 +43,9 @@ function currentTheme(): Theme {
 function setTheme(theme: Theme): void {
   const was = readChoice().theme;
   if (theme === 'light') { try { localStorage.setItem('formtxt.lastDarkTheme', was); } catch { void 0; } setThemeId(isLightTheme(was) ? was : 'light'); return; }
-  let dark = 'studio';
-  try { dark = localStorage.getItem('formtxt.lastDarkTheme') || 'studio'; } catch { void 0; }
-  setThemeId(isLightTheme(dark) ? 'studio' : dark);
+  let dark = DEFAULT_THEME;
+  try { dark = localStorage.getItem('formtxt.lastDarkTheme') || DEFAULT_THEME; } catch { void 0; }
+  setThemeId(isLightTheme(dark) ? DEFAULT_THEME : dark);
 }
 
 async function fontsReady(timeout = 1500): Promise<void> {

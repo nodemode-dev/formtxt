@@ -14,7 +14,7 @@ import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
 import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
 import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
-import { THEMES, readChoice, setAccent, setIntensity, setTheme } from '../themes';
+import { THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
 import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
 import { PrefsShell } from './dialog-shell';
 import { RAIL_KEY, UI_FONT_SIZES, ZOOM_CHOICES, applyPrefs, loadPrefs, updatePrefs, type Prefs, type UiFontSize } from './store';
@@ -123,8 +123,9 @@ class PrefsDialog {
 
   private readonly grid = el('<div class="ft-prefs-theme-grid" role="group" aria-label="Theme"></div>');
   private readonly autoRow = toggleRow('Match System Appearance', (v) => this.change({ themeAuto: v }));
-  private readonly lightRow = selectRow('Light theme', Object.entries(THEMES).filter(([, t]) => t.light).map(([k, t]) => [k, t.label] as const), (v) => this.change({ themeLight: v }));
-  private readonly darkRow = selectRow('Dark theme', Object.entries(THEMES).filter(([, t]) => !t.light).map(([k, t]) => [k, t.label] as const), (v) => this.change({ themeDark: v }));
+  private keptThemes: string[] = [];
+  private readonly lightRow = selectRow('Light theme', pickerThemes(loadPrefs().themeLight).filter((k) => THEMES[k].light).map((k) => [k, THEMES[k].label] as const), (v) => this.change({ themeLight: v }));
+  private readonly darkRow = selectRow('Dark theme', pickerThemes(loadPrefs().themeDark).filter((k) => !THEMES[k].light).map((k) => [k, THEMES[k].label] as const), (v) => this.change({ themeDark: v }));
   private readonly accentRow = colorRow('Accent color', (hex) => { setAccent(hex); this.syncTheme(); });
   private readonly intensityRow = sliderRow('Accent intensity (%)', 0, 150, 5, (v) => setIntensity(v / 100), { def: 100 });
   private readonly sizeRow = selectRow('Interface text size', UI_FONT_SIZES.map(([k, t]) => [k, t] as const), (v) => this.change({ uiFontSize: v as UiFontSize }));
@@ -164,7 +165,7 @@ class PrefsDialog {
   private readonly motionRow = toggleRow('Reduce motion', (v) => this.change({ reduceMotion: v }));
   private readonly rateRow = sliderRow('Read aloud speed', 0.5, 3, 0.1, (v) => { void call('speech.rate', { rate: v }).catch(fail); }, { def: 1 });
   private readonly voiceRow = selectRow('Read aloud voice', [['', 'System default']], (v) => { void call('speech.voice', { voice: v }).catch(fail); });
-  private readonly contrastBtn = buttonRow('High contrast', 'Use the High Contrast theme', () => { setTheme('contrast'); this.syncTheme(); });
+  private readonly contrastBtn = buttonRow('High contrast', 'Use the High Contrast theme', () => { setTheme('contrast'); this.keptThemes.push('contrast'); this.syncTheme(); });
   private readonly a11yBtn = buttonRow('Accessibility checker', 'Run the checker...', () => this.launch('access.check'));
 
   private readonly modeRow = selectRow('Editing mode', MODE_CHOICES, (v) => { void call('review.setMode', { mode: v }).catch(fail); });
@@ -443,6 +444,7 @@ class PrefsDialog {
 
   show(section?: string): void {
     this.prefs = loadPrefs();
+    this.keptThemes = [readChoice().theme, this.prefs.themeLight, this.prefs.themeDark];
     this.syncPrefs();
     this.syncTheme();
     this.syncProofing();
@@ -521,6 +523,7 @@ class PrefsDialog {
     for (const b of Array.from(this.grid.children) as HTMLElement[]) {
       const id = b.dataset.themeId ?? '';
       const on = id === c.theme;
+      setHidden(b, !!THEMES[id]?.retired && !this.keptThemes.includes(id));
       setClass(b, 'is-active', on);
       if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
     }

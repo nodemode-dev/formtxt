@@ -48,7 +48,7 @@
 }
 .ft-btn:hover { background: color-mix(in srgb, var(--bg-tertiary) 80%, var(--text-primary) 8%); }
 .ft-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
-.ft-btn.primary { background: var(--accent-color); border-color: var(--accent-color); color: var(--text-on-accent); }
+.ft-btn.primary { background: var(--accent-color); border-color: var(--accent-color); color: var(--accent-contrast); }
 .ft-btn.primary:hover { background: var(--accent-color-hover); }
 .ft-btn.square { width: var(--ctl); padding: 0; justify-content: center; }
 
