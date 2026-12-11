@@ -27,6 +27,7 @@ export const term = {
     return (await api.get<{ terminals: TerminalInfo[] }>('/terminal')).terminals;
   },
   openTerminal: (cols: number, rows: number): Promise<TerminalInfo> => api.post<TerminalInfo>('/terminal', { cols, rows }),
+  installAgent: (kind: string, cols: number, rows: number): Promise<TerminalInfo> => api.post<TerminalInfo>('/agents/install', { kind, cols, rows }),
   async restartTerminal(id: string): Promise<void> { await api.post(`/terminal/${encodeURIComponent(id)}/restart`); },
   async closeTerminal(id: string): Promise<void> { await api.del(`/terminal/${encodeURIComponent(id)}`); },
   async openClaude(opts: ClaudeOpen): Promise<TerminalInfo> {

@@ -93,7 +93,7 @@ function socketChannel(socket: WebSocket): DockChannel {
   };
 }
 
-export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity'> {
+export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity' | 'grok'> {
   return {
     words: { app: 'FormTxt', noun: 'document', lead: LEAD, example: 'rewrite this paragraph in plain words', start: './formtxt' },
     strings: { consentChanged: 'The Allow outside agents setting was changed outside {app}, so {app} asks again.' },
@@ -105,7 +105,7 @@ export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity'
     isDockChord,
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'ft-tt-btn', button: 'ft-btn sm', primaryButton: 'ft-btn sm cta', input: 'ft-input', select: 'ft-input', note: 'ft-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -133,6 +133,7 @@ export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity'
       close: (id) => term.closeTerminal(id),
       channel: (id) => socketChannel(socketTo(`/terminal/${encodeURIComponent(id)}/stream`)),
     },
+    install: async (kind, o) => (await term.installAgent(kind, o.cols, o.rows)) as DockTerminal,
     agentStatus: async () => {
       try { return await api.get<DockAgentStatus>('/agents/status'); } catch (err) {
         if (!(err instanceof EngineError) || err.status !== 404) return null;

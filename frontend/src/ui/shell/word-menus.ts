@@ -190,9 +190,11 @@ export function wordMenus(recent: () => Array<{ id: string; title: string }>): M
       'view.print', 'view.pageless', 'view.outline', 'view.draft', 'view.read', 'view.focus', 'view.split', '-',
       'view.ruler', 'view.gridlines', 'view.collapseHeading', '-',
       'view.zoomIn', 'view.zoomOut', SM('Zoom', ZOOM_PERCENT), 'view.onePage', SM('Multiple Pages', MULTI), '-',
+      SM('Interface Size', [P('view.interfaceZoomIn', 'Zoom In'), P('view.interfaceZoomOut', 'Zoom Out'), P('view.interfaceActualSize', 'Actual Size')]), '-',
       'view.draw', 'view.toggleTheme', 'view.darkPage', '-',
       'review.panel', 'versions.panel', 'access.panel', 'speech.panel', 'ai.togglePanel', '-',
       'view.terminal', 'view.newTerminal', 'agent.claudeCode', 'agent.chat',
+      SM('Install Agent Program', ['terminal.install.claude', 'terminal.install.codex', 'terminal.install.cursor', 'terminal.install.antigravity', 'terminal.install.grok']),
     ] },
     { label: 'Insert', items: [
       SM('Break', BREAKS), SM('Page Number', PAGE_NUMBERS), 'insert.headerFooter', 'insert.coverPage', '-',

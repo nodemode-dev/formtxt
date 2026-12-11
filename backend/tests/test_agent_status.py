@@ -21,7 +21,7 @@ def programs(tmp_path, dock_start, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="the stand-ins are shell scripts")
 def test_one_call_reports_the_three_agent_programs(client, programs):
     status = client.get("/api/agents/status?fresh=true").json()
-    assert set(status) == {"claude", "codex", "cursor", "antigravity"}
+    assert set(status) == {"claude", "codex", "cursor", "antigravity", "grok"}
     assert status["antigravity"] == status["antigravity"] | {"installed": False, "finding": "missing", "path": None, "signedIn": None, "title": "Antigravity"}
     assert status["claude"] == status["claude"] | {"installed": True, "version": "9.9.9", "signedIn": True, "how": "override"}
     assert status["codex"] == status["codex"] | {"installed": True, "version": "0.99.1", "signedIn": None, "install": "npm install -g @openai/codex"}

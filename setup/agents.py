@@ -26,7 +26,7 @@ MANIFEST = os.path.join(ROOT, "agents", "manifest.json")
 MANIFEST_REL = "agents/manifest.json"
 MCP_ROUTER = os.path.join(ROOT, "backend", "app", "routers", "mcp.py")
 MCP_BRIDGE = os.path.join(ROOT, "setup", "mcp_stdio.py")
-DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity", "activity"]}
+DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity", "grok", "activity"]}
 DOCK_DIR = os.path.join(ROOT, "frontend", "src", "dock")
 DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
@@ -187,6 +187,7 @@ LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP = os.path.join(ROOT, "backend", "app", "services", "agent_lookup.py")
 LOOKUP_HASHES = {
     "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e",
+    "1.2.0": "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b",
 }
 
 

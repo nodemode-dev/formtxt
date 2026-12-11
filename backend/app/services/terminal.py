@@ -69,7 +69,11 @@ def call_in_loop(fn, *args) -> None:
 
 def login_shell() -> list[str]:
     if os.name == "nt":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        comspec = os.environ.get("COMSPEC", "")
+        if comspec and os.path.isfile(comspec):
+            return [comspec]
+        powershell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+        return [powershell, "-NoLogo"] if powershell else ["cmd.exe"]
     shell = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [shell, "-l"]
 
@@ -124,7 +128,7 @@ def _spawn(cwd: str, cols: int, rows: int, argv: list[str] | None = None, env: d
 
 
 def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title: str | None = None,
-                 argv: list[str] | None = None, env: dict | None = None, kind: str = "shell") -> Session:
+                 argv: list[str] | None = None, env: dict | None = None, kind: str = "shell", banner: str = "") -> Session:
     where = cwd or str(config.work_dir())
     if not os.path.isdir(where):
         raise FileNotFoundError(f"There is no folder {where}.")
@@ -132,6 +136,8 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
     sid = uuid.uuid4().hex[:12]
     shells = sum(1 for s in SESSIONS.values() if s.kind == "shell")
     session = Session(sid, title or f"Terminal {shells + 1}", where, proc, kind, argv, env)
+    if banner:
+        session.keep(banner)
     session.cols, session.rows = max(MIN_COLS, cols), max(MIN_ROWS, rows)
     SESSIONS[sid] = session
     threading.Thread(target=_pump, args=(session, proc, 0), name=f"pty-{sid}", daemon=True).start()
@@ -140,7 +146,7 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
 
 def restart(sid: str) -> Session:
     session = get(sid)
-    if session.kind not in ("shell", "claude", "codex", "cursor"):
+    if session.kind not in ("shell", "claude", "codex", "cursor", "antigravity", "grok"):
         raise ValueError("The Claude terminal has no shell to restart.")
     old = session.proc
     session.gen += 1

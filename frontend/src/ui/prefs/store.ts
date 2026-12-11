@@ -30,7 +30,7 @@ export const DEFAULT_PREFS: Prefs = {
   reduceMotion: false,
   themeAuto: false,
   themeLight: 'light',
-  themeDark: 'studio',
+  themeDark: 'form-dark',
   gridlines: false,
   gridSpacing: 18,
   startZoom: 100,

@@ -12,8 +12,10 @@ import { el, patchList, q, setClass, setHidden, setText } from '../dom';
 import { icon } from '../icons';
 import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
-import { THEMES, readChoice, setAccent, setIntensity, setTheme } from '../themes';
-import { buttonRow, checkRow, colorRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
+import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
+import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
+import { THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
+import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
 import { PrefsShell } from './dialog-shell';
 import { RAIL_KEY, UI_FONT_SIZES, ZOOM_CHOICES, applyPrefs, loadPrefs, updatePrefs, type Prefs, type UiFontSize } from './store';
 
@@ -114,16 +116,21 @@ class PrefsDialog {
   private readonly dirRow = textRow('Engine data folder', { onCommit: () => undefined });
   private readonly copyDir = el<HTMLButtonElement>('<button type="button" class="ft-btn">Copy path</button>');
   private readonly storeNote = nt('', true);
+  private readonly menuEntryRow = toggleRow('Add to the applications menu (AppImage)', (v) => { void setDesktopEntry(v).catch(fail); });
+  private readonly menuEntryGroup = grp('Applications menu', this.menuEntryRow.el, nt('FormTxt adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
   private readonly resetBtn = el<HTMLButtonElement>('<button type="button" class="ft-btn danger">Reset All Preferences...</button>');
   private readonly resetCancel = el<HTMLButtonElement>('<button type="button" class="ft-btn ft-prefs-invisible">Cancel</button>');
 
   private readonly grid = el('<div class="ft-prefs-theme-grid" role="group" aria-label="Theme"></div>');
   private readonly autoRow = toggleRow('Match System Appearance', (v) => this.change({ themeAuto: v }));
-  private readonly lightRow = selectRow('Light theme', Object.entries(THEMES).filter(([, t]) => t.light).map(([k, t]) => [k, t.label] as const), (v) => this.change({ themeLight: v }));
-  private readonly darkRow = selectRow('Dark theme', Object.entries(THEMES).filter(([, t]) => !t.light).map(([k, t]) => [k, t.label] as const), (v) => this.change({ themeDark: v }));
+  private keptThemes: string[] = [];
+  private readonly lightRow = selectRow('Light theme', pickerThemes(loadPrefs().themeLight).filter((k) => THEMES[k].light).map((k) => [k, THEMES[k].label] as const), (v) => this.change({ themeLight: v }));
+  private readonly darkRow = selectRow('Dark theme', pickerThemes(loadPrefs().themeDark).filter((k) => !THEMES[k].light).map((k) => [k, THEMES[k].label] as const), (v) => this.change({ themeDark: v }));
   private readonly accentRow = colorRow('Accent color', (hex) => { setAccent(hex); this.syncTheme(); });
   private readonly intensityRow = sliderRow('Accent intensity (%)', 0, 150, 5, (v) => setIntensity(v / 100), { def: 100 });
   private readonly sizeRow = selectRow('Interface text size', UI_FONT_SIZES.map(([k, t]) => [k, t] as const), (v) => this.change({ uiFontSize: v as UiFontSize }));
+  private readonly scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((v) => [String(v), `${Math.round(v * 100)}%`] as const), ['custom', 'Custom']], (v) => { if (v !== 'custom') void setScale(Number(v)).then((s) => this.syncScaleRows(s)).catch(fail); });
+  private readonly scaleCustomRow = numberRow('Custom size (%)', UI_SCALE_MIN * 100, UI_SCALE_MAX * 100, 5, (v) => { void setScale(v / 100).then((s) => this.syncScaleRows(s)).catch(fail); });
   private readonly animRow = toggleRow('Animations', (v) => this.change({ reduceMotion: !v }));
 
   private readonly rulerRow = toggleRow('Ruler', (v) => this.live('view.ruler', undefined, v !== this.rulerShown()));
@@ -158,7 +165,7 @@ class PrefsDialog {
   private readonly motionRow = toggleRow('Reduce motion', (v) => this.change({ reduceMotion: v }));
   private readonly rateRow = sliderRow('Read aloud speed', 0.5, 3, 0.1, (v) => { void call('speech.rate', { rate: v }).catch(fail); }, { def: 1 });
   private readonly voiceRow = selectRow('Read aloud voice', [['', 'System default']], (v) => { void call('speech.voice', { voice: v }).catch(fail); });
-  private readonly contrastBtn = buttonRow('High contrast', 'Use the High Contrast theme', () => { setTheme('contrast'); this.syncTheme(); });
+  private readonly contrastBtn = buttonRow('High contrast', 'Use the High Contrast theme', () => { setTheme('contrast'); this.keptThemes.push('contrast'); this.syncTheme(); });
   private readonly a11yBtn = buttonRow('Accessibility checker', 'Run the checker...', () => this.launch('access.check'));
 
   private readonly modeRow = selectRow('Editing mode', MODE_CHOICES, (v) => { void call('review.setMode', { mode: v }).catch(fail); });
@@ -197,6 +204,7 @@ class PrefsDialog {
   private readonly privacyNote = nt('', true);
 
   constructor() {
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.syncScaleRows((e as CustomEvent<{ scale: number }>).detail.scale));
     const shell = this.shell;
     const frame = shell.frame;
     const rule = <K extends string>(map: Map<K, Row<boolean>>, key: K, label: string, set: (v: boolean) => void): HTMLElement => {
@@ -235,14 +243,16 @@ class PrefsDialog {
     const net = el('<div class="ft-prefs-net"></div>');
     net.appendChild(networkPreference());
 
+    this.menuEntryGroup.hidden = true;
     this.add('General',
       grp('Startup', this.homeRow.el, nt('Home lists your recent documents and templates. With this off, FormTxt starts on the empty workspace; Home is one click away (the Home button). Takes effect the next time FormTxt starts.')),
       grp('Personalize', this.nameRow.el, this.initialsNote, nt('The name is used as the author of new documents, in version history, on comments and tracked changes, and as your name when you share a document. Comments and tracked changes in a window that is already open pick the new name up after FormTxt restarts.')),
       grp('Settings storage', dirField, this.storeNote, nt('Documents, templates, versions and engine settings live in this folder. The window\'s own preferences (this page, the theme, the rail) stay in this browser or app window.')),
-      grp('Reset', resetRow, nt('Resets this page, the theme and accent, the shortcuts and the toolbar layout kept in this window. Your documents, your name and the engine\'s saved keys are kept. FormTxt reloads.')));
+      grp('Reset', resetRow, nt('Resets this page, the theme and accent, the shortcuts and the toolbar layout kept in this window. Your documents, your name and the engine\'s saved keys are kept. FormTxt reloads.')),
+      this.menuEntryGroup);
     this.add('Interface',
       grp('Theme', this.grid, nt('Theme and accent are shared with other NodeMode apps on this device.'), this.autoRow.el, cols(this.lightRow.el, this.darkRow.el), nt('Match System Appearance switches between the light and dark theme chosen here when the appearance of the computer changes; picking a theme by hand stays until the next change.'), this.accentRow.el, this.intensityRow.el, nt('Intensity sets how strongly the accent tints what it marks, such as selected rows and the Home banner; 100% is the design\'s.')),
-      grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).')),
+      grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).'), this.scaleRow.el, this.scaleCustomRow.el, nt('Interface size makes the whole window larger or smaller: menus, ribbon, panels and the page together. A custom size can be 50 to 200%. View, Interface Size has the same steps.')),
       grp('Motion', this.animRow.el));
     this.add('Display',
       grp('Document view', this.rulerRow.el, this.pagelessRow.el, this.multiRow.el, nt('These act on the open document. Ruler shows or hides the ruler above the page; side by side needs every page to be the same size.', true)),
@@ -285,7 +295,7 @@ class PrefsDialog {
     this.add('Privacy',
       grp('Online features', this.stockRow.el, this.previewRow.el, nt('Stock pictures contact Openverse and, with a key, Pexels, through the engine. Link previews fetch the title of a page you link to. Nothing else leaves this computer unless you turn on AI or cloud storage.')),
       grp('Pexels', this.pexelsRow.el, this.pexelsForget.el, this.privacyNote),
-      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, Cursor, Antigravity and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')));
+      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, Cursor, Antigravity, Grok and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')));
 
     const wrap = el('<div class="ft-prefs"></div>');
     wrap.append(this.pages);
@@ -434,6 +444,7 @@ class PrefsDialog {
 
   show(section?: string): void {
     this.prefs = loadPrefs();
+    this.keptThemes = [readChoice().theme, this.prefs.themeLight, this.prefs.themeDark];
     this.syncPrefs();
     this.syncTheme();
     this.syncProofing();
@@ -448,7 +459,13 @@ class PrefsDialog {
   }
 
   private async refreshAll(): Promise<void> {
-    await Promise.all([this.refreshEngine(), this.refreshCloud(), this.refreshAi(), this.syncAddins(), this.refreshCapabilities()]);
+    await Promise.all([this.refreshEngine(), this.refreshCloud(), this.refreshAi(), this.syncAddins(), this.refreshCapabilities(), this.refreshMenuEntry()]);
+  }
+
+  private async refreshMenuEntry(): Promise<void> {
+    const s = await desktopEntryStatus(true);
+    setHidden(this.menuEntryGroup, !s?.appimage);
+    if (s?.appimage) this.menuEntryRow.set(s.enabled);
   }
 
   private async refreshEngine(): Promise<void> {
@@ -491,6 +508,12 @@ class PrefsDialog {
     this.gridStepRow.set(p.gridSpacing);
     this.gridStepRow.setEnabled(p.gridlines);
     this.zoomRow.set(String(p.startZoom));
+    this.syncScaleRows(readScale());
+  }
+
+  private syncScaleRows(scale: number): void {
+    this.scaleRow.set(UI_SCALE_PRESETS.some((v) => v === scale) ? String(scale) : 'custom');
+    this.scaleCustomRow.set(Math.round(scale * 100));
   }
 
   private syncTheme(): void {
@@ -500,6 +523,7 @@ class PrefsDialog {
     for (const b of Array.from(this.grid.children) as HTMLElement[]) {
       const id = b.dataset.themeId ?? '';
       const on = id === c.theme;
+      setHidden(b, !!THEMES[id]?.retired && !this.keptThemes.includes(id));
       setClass(b, 'is-active', on);
       if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
     }
@@ -719,6 +743,10 @@ export function registerPrefsCommands(): void {
       description: `Open Preferences at the ${s.name} section.`,
       run: () => { openPreferences(s.name); return true; },
     });
+  }
+  for (const [id, label, step] of [['view.interfaceZoomIn', 'Interface Size: Zoom In', zoomIn], ['view.interfaceZoomOut', 'Interface Size: Zoom Out', zoomOut], ['view.interfaceActualSize', 'Interface Size: Actual Size', zoomReset]] as const) {
+    if (commands.has(id)) continue;
+    commands.register({ id, label, group: 'View', description: 'Make the whole window larger or smaller, or bring it back to 100%. Preferences, Interface has the presets and a custom size.', run: () => step() });
   }
 }
 

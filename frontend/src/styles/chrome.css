@@ -95,7 +95,7 @@ header.ft-titlebar > .ft-menubar {
 .ft-tt-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .ft-tt-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 .ft-tt-btn.is-on { border-color: var(--border-light); background: var(--bg-tertiary); color: var(--accent-color); }
-.ft-tt-badge { position: absolute; top: -3px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-pill); background: var(--accent-color); color: var(--text-on-accent); font-size: 9px; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+.ft-tt-badge { position: absolute; top: -3px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-pill); background: var(--accent-color); color: var(--accent-contrast); font-size: 9px; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; }
 .ft-tt-badge[hidden] { display: none; }
 
 .ft-mode { position: relative; flex: none; }
@@ -115,7 +115,7 @@ header.ft-titlebar > .ft-menubar {
 .ft-mode-tick { visibility: hidden; color: var(--accent-color); }
 .ft-mode-opt.is-on .ft-mode-tick { visibility: visible; }
 
-.ft-share-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; width: 76px; height: var(--ctl-sm); padding: 0; border: 1px solid var(--accent-color); border-radius: var(--radius); background: var(--accent-color); color: var(--text-on-accent); font-size: var(--ft-12); font-weight: 600; cursor: pointer; }
+.ft-share-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; width: 76px; height: var(--ctl-sm); padding: 0; border: 1px solid var(--accent-color); border-radius: var(--radius); background: var(--accent-color); color: var(--accent-contrast); font-size: var(--ft-12); font-weight: 600; cursor: pointer; }
 .ft-share-btn:hover { background: var(--accent-color-hover); }
 
 .ft-tt-btn:focus-visible, .ft-mode-btn:focus-visible, .ft-mode-opt:focus-visible, .ft-share-btn:focus-visible, .ft-caption-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.40.0 · 2026-12-11
+
+The FormAI suite release, shared with the rest of the Form family.
+
+- Grok (xAI's Grok Build) is the fifth agent program in the terminal dock, beside Claude Code, Codex, Cursor and Antigravity. A Grok tab gets FormTxt's commands through a `.mcp.json` in its own folder, taken out again when the tab closes.
+- Install buttons: a program that is not on this computer gets an Install button in the dock, which runs its maker's official installer in a dock tab with the command shown, then looks for the program again and opens it. View > Install Agent Program and the command palette have Install Claude Code, Codex, Cursor, Antigravity and Grok.
+- The dock opens on Claude Code when it is installed and Chat was not the last tab shown.
+- Themes: the window offers 26 themes, 13 of them light, now including FORM-DARK, Paper, Mist, Sage and Blossom. New installs start in FORM-DARK with FormTxt's blue accent (`#7aa2ff`). If you already chose a theme or an accent, nothing changes: your theme and accent stay as saved, and you can switch at any time in Preferences, under Interface. Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir and Terminal Green left the picker; anyone who uses one keeps it, and it stays listed for them. High Contrast stays in Preferences, Accessibility.
+- AMOLED Black is now true black on every surface, raised areas and inputs included; FORM-DARK keeps the soft greys AMOLED Black had.
+- Text on the accent colour (primary buttons, the active Preferences tab, the Share button, the title-bar badge) turns black or white by contrast, so it stays readable with any accent.
+- Interface size: Preferences, Interface has sizes from 75 to 150% and a custom size from 50 to 200%, and View > Interface Size has Zoom In, Zoom Out and Actual Size. The desktop app uses the window's own page zoom, so text stays sharp, and the size is applied before the window first shows. Ctrl/Cmd `=`, `-` and `0` keep their meanings in the editor (subscript, optional hyphen), so the menu and the command palette carry these.
+- Linux AppImage: FormTxt adds itself to your applications menu, with its icon, the first time it starts, and says so once with a Remove button. Preferences, General has "Add to the applications menu (AppImage)" to turn it off at any time. The deb and rpm are not affected.
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMTXT_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- Windows: the installer stops a running FormTxt engine before it replaces or removes files, so an update no longer stops with a file in use.
+- Windows: Claude Code tabs, Chat and Codex start without words the command interpreter would refuse or change. Their connection settings now always go in a private file instead of on the command line; the instructions go in a file when needed; and a first message that cannot be passed is typed into the tab once it is ready. A program in a folder whose path has spaces is started by its short name. Chat already sends your messages on standard input.
+- Windows: a terminal tab starts your shell (COMSPEC, else PowerShell, else cmd.exe) in its folder, even when the folder's path has spaces.
+- A message sent from Chat to a Claude Code tab that is already open arrives whole, line breaks included.
+- An Antigravity tab can be restarted like the other program tabs.
+- The shared program finder is version 1.2.0 and the shared dock is version 2.3.1.
+- The browser demos show this version.
+
 ## 0.39.1 · 2026-11-30
 
 A small fix release for Windows. 0.39.0 was never published, so this release also carries everything listed under 0.39.0.

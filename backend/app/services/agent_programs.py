@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -13,8 +14,10 @@ PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash"},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
+    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
 }
-TABS = ("codex", "cursor", "antigravity")
+TABS = ("codex", "cursor", "antigravity", "grok")
+OWN_FOLDER = ("antigravity", "grok")
 MCP_URL_VAR = "FORMTXT_MCP_URL"
 SERVER = "formtxt_tab"
 _cache: dict = {"at": 0.0, "value": None}
@@ -31,7 +34,14 @@ def tab_folder(kind: str) -> Path:
 
 
 def _mcp_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+    return folder / ".mcp.json" if folder.name == "grok" else folder / ".agents" / "mcp_config.json"
+
+
+def _entry(folder: Path, port: int, token: str) -> dict:
+    url = f"http://127.0.0.1:{port}/mcp"
+    if folder.name == "grok":
+        return {"type": "http", "url": url, "headers": {agents.INAPP_HEADER: token}}
+    return {"serverUrl": url, "headers": {agents.INAPP_HEADER: token}}
 
 
 def _servers(path: Path) -> dict:
@@ -52,7 +62,7 @@ def _replace(path: Path, data: dict) -> None:
 def write_tab_entry(folder: Path, port: int, token: str) -> None:
     path = _mcp_file(folder)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[SERVER] = {"serverUrl": f"http://127.0.0.1:{port}/mcp", "headers": {agents.INAPP_HEADER: token}}
+    data.setdefault("mcpServers", {})[SERVER] = _entry(folder, port, token)
     _replace(path, data)
 
 
@@ -95,9 +105,21 @@ def report(fresh: bool = False) -> dict:
     return {"claude": {**claude_code.info(fresh=fresh), "title": "Claude Code"}, **_cache["value"]}
 
 
-def codex_args(port: int) -> list[str]:
+def codex_args(port: int, plain: bool = False) -> list[str]:
+    if plain:
+        return ["-c", f"mcp_servers.{SERVER}.url=http://127.0.0.1:{port}/mcp",
+                "-c", f"mcp_servers.{SERVER}.env_http_headers.{agents.INAPP_HEADER}={claude_code.INAPP_VAR}"]
     return ["-c", f'mcp_servers.{SERVER}.url="http://127.0.0.1:{port}/mcp"',
             "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{agents.INAPP_HEADER}"="{claude_code.INAPP_VAR}"}}']
+
+
+def tab_argv(kind: str, path: str, port: int) -> list[str]:
+    try:
+        return agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
+    except agent_lookup.CommandLineRefused:
+        if kind != "codex" or not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv([path] + codex_args(port, plain=True))
 
 
 def cursor_config(folder: str) -> str | None:
@@ -130,8 +152,8 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
     path = found.path
-    argv = agent_lookup.start_argv([path] + (codex_args(port) if kind == "codex" else []))
-    own = tab_folder(kind) if kind == "antigravity" else None
+    argv = tab_argv(kind, path, port)
+    own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = str(own) if own else claude_code.workdir(document_folder)
     if kind == "cursor":
         cursor_config(folder)
@@ -150,3 +172,30 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if own:
         session.on_close.append(lambda: remove_tab_entry(own, token))
     return session.describe()
+
+
+TITLES = {"claude": "Claude Code", **{kind: p["title"] for kind, p in PROGRAMS.items()}}
+
+
+def _forget_when_done(session: terminal.Session) -> None:
+    def wait() -> None:
+        while session.alive:
+            time.sleep(1.0)
+        agent_lookup.forget()
+        _cache["value"] = None
+        claude_code._cache["value"] = None
+    threading.Thread(target=wait, name=f"install-{session.id}", daemon=True).start()
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    title = f"Install {TITLES[kind]}"
+    argv = agent_lookup.install_argv(kind, terminal.base_env())
+    if not argv:
+        raise LookupError(f"FormTxt has no install command for {TITLES[kind]} on this computer.")
+    running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == title), None)
+    if running is not None:
+        return running.describe() | {"install": agent_lookup.install(kind)}
+    shown = f"\x1b[1m$ {agent_lookup.install(kind)}\x1b[0m\r\n"
+    session = terminal.open_session(str(Path.home()), cols, rows, title, argv, terminal.base_env(), "shell", shown)
+    _forget_when_done(session)
+    return session.describe() | {"install": agent_lookup.install(kind)}
