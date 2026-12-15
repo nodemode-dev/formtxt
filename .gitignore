@@ -18,6 +18,7 @@ backend/dist-engine/
 src-tauri/binaries/*
 !src-tauri/binaries/.gitkeep
 *.ftxt.tmp
+release-dist/
 .DS_Store
 *.log
 .claude/settings.local.json
