@@ -1,7 +1,7 @@
 import '../../styles/prefs.css';
 import { commands } from '../../engine/registry';
 import { api } from '../../io/api';
-import { saveSettings as saveAi, loadStatus as loadAi, type AIStatus } from '../../editor/ext/ai/state';
+import { ADD_CUSTOM, listModels as fetchAiModels, saveSettings as saveAi, loadStatus as loadAi, type AIStatus } from '../../editor/ext/ai/state';
 import { networkPreference } from '../../editor/ext/collab/share';
 import { forgetName } from '../../editor/ext/collab/util';
 import { LANGUAGES } from '../../editor/ext/proofing/layout';
@@ -52,8 +52,6 @@ const AUTOCORRECT_LABELS: Record<keyof AutoCorrectRules, string> = {
 const STYLE_CHOICES: ReadonlyArray<readonly [string, string]> = [['casual', 'Casual'], ['professional', 'Professional'], ['formal', 'Formal']];
 const MODE_CHOICES: ReadonlyArray<readonly [string, string]> = [['editing', 'Editing'], ['suggesting', 'Suggesting (track changes)'], ['viewing', 'Viewing (read only)']];
 const EFFORT_CHOICES: ReadonlyArray<readonly [string, string]> = [['fast', 'Fast'], ['balanced', 'Balanced'], ['thorough', 'Thorough']];
-const PROVIDER_CHOICES: ReadonlyArray<readonly [string, string]> = [['anthropic', 'Anthropic (Claude)'], ['openai', 'OpenAI-compatible (OpenAI, Ollama, LM Studio)']];
-const DEFAULT_MODEL: Record<string, string> = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-4o-mini' };
 
 interface EngineSettings { author?: string; agentsAllowed?: boolean; agentsBlocked?: boolean; stockImages?: boolean; linkPreviews?: boolean; pexelsKeySet?: boolean; pexelsLast4?: string; secretStore?: { store: string; backend: string } }
 interface CloudState { folder: string; user?: string; passwordSet?: boolean }
@@ -106,6 +104,7 @@ class PrefsDialog {
   private prefs: Prefs = loadPrefs();
   private engine: EngineSettings = {};
   private ai: AIStatus | null = null;
+  private readonly aiModelList = el<HTMLDataListElement>('<datalist id="ft-prefs-ai-models"></datalist>');
   private voiceKey = '';
   private resetArmed = false;
   private done: HTMLButtonElement | null = null;
@@ -182,9 +181,12 @@ class PrefsDialog {
   private readonly shareName = textRow('Display name', { placeholder: 'Your name', onCommit: (v) => this.saveName(v) });
 
   private readonly aiOn = toggleRow('Turn on AI features', (v) => this.saveAi({ enabled: v }));
-  private readonly aiProvider = selectRow('Provider', PROVIDER_CHOICES, (v) => this.saveAi({ provider: v, model: DEFAULT_MODEL[v] ?? '' }));
+  private readonly aiProvider = selectRow('Provider', [], (v) => this.saveAi(v === ADD_CUSTOM ? { addCustom: true } : { provider: v }, false, true));
+  private readonly aiName = textRow('Name of your provider', { onCommit: (v) => this.saveAi({ name: v.trim() }) });
+  private readonly aiRemove = buttonRow('Your own provider', 'Remove this provider', () => this.saveAi({ removeProvider: this.ai?.provider ?? '' }, false, true));
   private readonly aiUrl = textRow('Address (empty for the provider default)', { type: 'url', onCommit: (v) => this.saveAi({ baseUrl: v.trim() }) });
   private readonly aiModel = textRow('Model', { onCommit: (v) => this.saveAi({ model: v.trim() }) });
+  private readonly aiModels = buttonRow('Models the provider offers', 'List models', () => this.listAiModels());
   private readonly aiEffort = selectRow('Default effort', EFFORT_CHOICES, (v) => this.saveAi({ effort: v }));
   private readonly aiKey = textRow('API key', { type: 'password', onCommit: (v) => { if (v.trim()) this.saveAi({ key: v.trim() }, true); } });
   private readonly aiKeyForget = buttonRow('Saved API key', 'Forget the key', () => this.saveAi({ clearKey: true }));
@@ -288,7 +290,8 @@ class PrefsDialog {
       grp('Your name', this.shareName.el, nt('Shown to other people next to your cursor and in the people list when you share a document. It is the same name as in General.')),
       grp('Other computers', net));
     this.add('AI',
-      grp('Provider', this.aiOn.el, this.aiProvider.el, this.aiUrl.el, this.aiModel.el, this.aiEffort.el),
+      grp('Provider', this.aiOn.el, this.aiProvider.el, this.aiName.el, this.aiRemove.el, this.aiUrl.el, this.aiModel.el, this.aiModels.el, this.aiEffort.el,
+        nt('Presets: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama and LM Studio. Add your own provider for any other OpenAI-compatible address. Ollama and LM Studio can be on another computer: change their address.')),
       grp('Key', this.aiKey.el, this.aiKeyForget.el, nt('The key is kept by the engine (in your system\'s password store where there is one) and is never shown again; only its last four characters appear.')),
       grp('Images', this.aiImgUrl.el, this.aiImgModel.el, this.aiImgKey.el, this.aiImgKeyForget.el),
       grp('Connection', this.aiTest.el, this.aiNote, nt('While AI is off, nothing is sent anywhere. When it is on, the text you ask about goes from this computer to the provider above.')));
@@ -399,12 +402,23 @@ class PrefsDialog {
     }).catch((e) => { fail(e); this.syncEngine(); });
   }
 
-  private saveAi(patch: Record<string, unknown>, clearInputs = false): void {
+  private saveAi(patch: Record<string, unknown>, clearInputs = false, listModels = false): void {
     void saveAi(patch).then((st) => {
       this.ai = st;
       if (clearInputs) { this.aiKey.input.value = ''; this.aiImgKey.input.value = ''; }
       this.syncAi();
+      if (listModels) this.listAiModels(true);
     }).catch((e) => { fail(e); void this.refreshAi(); });
+  }
+
+  private listAiModels(quiet = false): void {
+    if (!quiet) setText(this.aiNote, 'Asking the provider for its models...');
+    void fetchAiModels().then((r) => {
+      if (r.provider !== this.ai?.provider) return;
+      const list = this.aiModelList;
+      list.replaceChildren(...r.models.map((m) => { const o = document.createElement('option'); o.value = m; return o; }));
+      if (!quiet || r.said) setText(this.aiNote, r.listed ? `${r.models.length} models. Type in the Model field to pick one.` : r.said);
+    }).catch((e: Error) => { if (!quiet) setText(this.aiNote, e.message); });
   }
 
   private testAi(): void {
@@ -616,13 +630,31 @@ class PrefsDialog {
     const s = this.ai;
     if (!s) return;
     this.aiOn.set(s.enabled);
+    const sel = this.aiProvider.select;
+    const want = [...s.providers.map((p) => `${p.id}\n${p.name}`), ADD_CUSTOM].join('\n\n');
+    if (sel.dataset.list !== want) {
+      sel.dataset.list = want;
+      sel.replaceChildren(...s.providers.map((p) => new Option(p.kind === 'custom' ? `${p.name} (your own)` : p.name, p.id)), new Option('Add your own provider...', ADD_CUSTOM));
+    }
     this.aiProvider.set(s.provider);
+    setHidden(this.aiName.el, s.kind !== 'custom');
+    setHidden(this.aiRemove.el, s.kind !== 'custom');
+    this.aiName.set(s.kind === 'custom' ? s.name : '');
     this.aiUrl.set(s.baseUrl);
-    if (this.aiUrl.input.placeholder !== s.defaultBaseUrl) this.aiUrl.input.placeholder = s.defaultBaseUrl;
+    const urlHint = s.defaultBaseUrl || 'https://example.com/v1';
+    if (this.aiUrl.input.placeholder !== urlHint) this.aiUrl.input.placeholder = urlHint;
     this.aiModel.set(s.model);
+    if (this.aiModel.input.getAttribute('list') !== 'ft-prefs-ai-models') {
+      this.aiModel.input.setAttribute('list', 'ft-prefs-ai-models');
+      this.aiModel.el.appendChild(this.aiModelList);
+    }
+    if (this.aiModelList.dataset.provider !== s.provider) {
+      this.aiModelList.dataset.provider = s.provider;
+      this.aiModelList.replaceChildren(...s.models.map((m) => { const o = document.createElement('option'); o.value = m; return o; }));
+    }
     this.aiEffort.set(s.effort);
     const st = s as AIStatus & { keyLast4?: string; imageKeyLast4?: string };
-    const keyHint = s.keySet ? (st.keyLast4 ? `Saved, ends in ${st.keyLast4}` : 'Saved') : s.provider === 'anthropic' ? 'Paste your Anthropic API key' : 'Optional for local servers';
+    const keyHint = s.keySet ? (st.keyLast4 ? `Saved, ends in ${st.keyLast4}` : 'Saved') : s.local ? 'Optional for a server on your own network' : `Paste your ${s.name} API key`;
     if (this.aiKey.input.placeholder !== keyHint) this.aiKey.input.placeholder = keyHint;
     this.aiKeyForget.setEnabled(s.keySet);
     this.aiImgUrl.set(s.imageBaseUrl);
@@ -630,7 +662,7 @@ class PrefsDialog {
     const imgHint = s.imageKeySet ? (st.imageKeyLast4 ? `Saved, ends in ${st.imageKeyLast4}` : 'Saved') : 'Uses the main key when empty';
     if (this.aiImgKey.input.placeholder !== imgHint) this.aiImgKey.input.placeholder = imgHint;
     this.aiImgKeyForget.setEnabled(s.imageKeySet);
-    for (const r of [this.aiProvider, this.aiUrl, this.aiModel, this.aiEffort, this.aiKey, this.aiImgUrl, this.aiImgModel, this.aiImgKey, this.aiTest]) r.setEnabled(true);
+    for (const r of [this.aiProvider, this.aiName, this.aiRemove, this.aiUrl, this.aiModel, this.aiModels, this.aiEffort, this.aiKey, this.aiImgUrl, this.aiImgModel, this.aiImgKey, this.aiTest]) r.setEnabled(true);
   }
 
   private showSection(name: string, scroll: ScrollBehavior | null = null): void {

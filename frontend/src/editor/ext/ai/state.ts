@@ -1,8 +1,13 @@
 import { api } from '../../../io/api';
 
+export interface ProviderRow { id: string; name: string; kind: 'preset' | 'custom' }
+
 export interface AIStatus {
   enabled: boolean;
   provider: string;
+  name: string;
+  kind: 'preset' | 'custom';
+  local: boolean;
   model: string;
   baseUrl: string;
   defaultBaseUrl: string;
@@ -15,7 +20,15 @@ export interface AIStatus {
   effort: string;
   efforts: string[];
   models: string[];
-  providers: string[];
+  providers: ProviderRow[];
+}
+
+export interface ModelList { provider: string; models: string[]; listed: boolean; said: string }
+
+export const ADD_CUSTOM = '__add_custom__';
+
+export async function listModels(): Promise<ModelList> {
+  return api.get<ModelList>('/ai/models');
 }
 
 export interface SourceRef { id: string; title: string; kind: 'library' | 'file'; text?: string }
@@ -63,7 +76,8 @@ export async function saveSettings(patch: Record<string, unknown>): Promise<AISt
 export async function requireOn(): Promise<AIStatus> {
   const s = status ?? (await loadStatus());
   if (!s.enabled) throw new Error('AI is turned off. Turn it on in AI settings first.');
-  if (s.needsKey) throw new Error('Add your API key in AI settings first.');
+  if (s.needsKey) throw new Error(`Add your ${s.name} API key in AI settings first.`);
+  if (!s.model) throw new Error(`Choose a model for ${s.name} in AI settings first.`);
   return s;
 }
 

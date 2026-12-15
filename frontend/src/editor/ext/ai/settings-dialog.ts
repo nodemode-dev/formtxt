@@ -2,7 +2,7 @@ import { Dialog } from '../../../ui/dialog';
 import { el, setHidden, setText } from '../../../ui/dom';
 import { toast } from '../../../ui/toast';
 import { api } from '../../../io/api';
-import { loadStatus, saveSettings, type AIStatus } from './state';
+import { ADD_CUSTOM, listModels, loadStatus, saveSettings, type AIStatus } from './state';
 
 export async function openSettings(): Promise<void> {
   const s = await loadStatus();
@@ -11,8 +11,13 @@ export async function openSettings(): Promise<void> {
   const onRow = el('<label class="ft-pref-check"></label>');
   onRow.append(on, document.createTextNode(' Turn on AI features. While this is off, nothing is sent anywhere. When it is on, the text you ask about goes from this computer to the provider you set below.'));
   d.body.appendChild(onRow);
-  const provider = el<HTMLSelectElement>('<select class="ft-input" aria-label="Provider"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI-compatible (OpenAI, Ollama, LM Studio)</option></select>');
+  const provider = el<HTMLSelectElement>('<select class="ft-input" aria-label="Provider"></select>');
   d.field('Provider', provider);
+  const name = el<HTMLInputElement>('<input class="ft-input" type="text" spellcheck="false" autocomplete="off" maxlength="80">');
+  d.field('Name of your provider', name);
+  const nameRow = name.parentElement as HTMLElement;
+  const remove = el<HTMLButtonElement>('<button class="ft-btn sm" type="button">Remove this provider</button>');
+  d.body.appendChild(remove);
   const url = el<HTMLInputElement>('<input class="ft-input" type="text" spellcheck="false" autocomplete="off">');
   d.field('Address (leave empty for the provider default)', url);
   const key = el<HTMLInputElement>('<input class="ft-input" type="password" autocomplete="off" spellcheck="false">');
@@ -33,29 +38,45 @@ export async function openSettings(): Promise<void> {
   d.body.appendChild(note);
   let cur: AIStatus = s;
 
+  const models = (ids: string[]): void => { list.replaceChildren(...ids.map((m) => { const o = document.createElement('option'); o.value = m; return o; })); };
+  const choices = (st: AIStatus): void => {
+    const want = [...st.providers.map((p) => `${p.id}\n${p.name}`), `${ADD_CUSTOM}\nAdd your own provider...`].join('\n\n');
+    if (provider.dataset.list === want) return;
+    provider.dataset.list = want;
+    provider.replaceChildren(...st.providers.map((p) => new Option(p.kind === 'custom' ? `${p.name} (your own)` : p.name, p.id)), new Option('Add your own provider...', ADD_CUSTOM));
+  };
   const paint = (st: AIStatus): void => {
     cur = st;
     on.checked = st.enabled;
+    choices(st);
     provider.value = st.provider;
+    setHidden(nameRow, st.kind !== 'custom');
+    setHidden(remove, st.kind !== 'custom');
+    name.value = st.kind === 'custom' ? st.name : '';
     url.value = st.baseUrl;
-    url.placeholder = st.defaultBaseUrl;
-    key.placeholder = st.keySet ? 'A key is saved; paste a new one to replace it' : st.provider === 'anthropic' ? 'Paste your Anthropic API key' : 'Optional for local servers';
+    url.placeholder = st.defaultBaseUrl || 'https://example.com/v1';
+    key.placeholder = st.keySet ? 'A key is saved; paste a new one to replace it' : st.local ? 'Optional for a server on your own network' : `Paste your ${st.name} API key`;
     model.value = st.model;
     effort.value = st.effort;
     imgUrl.value = st.imageBaseUrl;
     imgKey.placeholder = st.imageKeySet ? 'A key is saved; paste a new one to replace it' : 'Uses the main key when empty';
     imgModel.value = st.imageModel;
-    list.replaceChildren(...st.models.map((m) => el(`<option value="${m}"></option>`)));
+    models(st.models);
   };
   paint(s);
+  const fetchModels = (): void => { void listModels().then((r) => { if (r.provider === cur.provider) { models(r.models); if (r.said) setText(note, r.said); } }).catch(() => undefined); };
+  fetchModels();
   provider.addEventListener('change', () => {
-    url.placeholder = provider.value === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1';
-    list.replaceChildren(...(provider.value === 'anthropic' ? ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'] : ['gpt-4o-mini', 'gpt-4o', 'llama3.2', 'qwen2.5']).map((m) => el(`<option value="${m}"></option>`)));
-    if (provider.value !== cur.provider) model.value = provider.value === 'anthropic' ? 'claude-sonnet-4-5' : 'gpt-4o-mini';
+    const next = provider.value === ADD_CUSTOM ? { enabled: on.checked, addCustom: true } : { enabled: on.checked, provider: provider.value };
+    void saveSettings(next).then((st) => { paint(st); fetchModels(); }).catch((e: Error) => { setText(note, e.message); paint(cur); });
+  });
+  remove.addEventListener('click', () => {
+    void saveSettings({ removeProvider: cur.provider }).then((st) => { paint(st); fetchModels(); setText(note, 'The provider and its key are removed.'); }).catch((e: Error) => setText(note, e.message));
   });
 
   const patch = (): Record<string, unknown> => {
-    const p: Record<string, unknown> = { enabled: on.checked, provider: provider.value, baseUrl: url.value.trim(), model: model.value.trim(), effort: effort.value, imageBaseUrl: imgUrl.value.trim(), imageModel: imgModel.value.trim() };
+    const p: Record<string, unknown> = { enabled: on.checked, provider: cur.provider, baseUrl: url.value.trim(), model: model.value.trim(), effort: effort.value, imageBaseUrl: imgUrl.value.trim(), imageModel: imgModel.value.trim() };
+    if (cur.kind === 'custom') p.name = name.value.trim();
     if (key.value.trim()) p.key = key.value.trim();
     if (imgKey.value.trim()) p.imageKey = imgKey.value.trim();
     return p;

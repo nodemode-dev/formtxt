@@ -11,6 +11,11 @@ from app.services.ai.settings import AIError
 
 UA = f"FormTxt/{config.VERSION} (local document editor)"
 MAX_REPLY = 30 * 1024 * 1024
+ANTHROPIC_VERSION = "2023-06-01"
+OPENCODE_OPENAI = "https://opencode.ai/inference/openai/v1"
+OPENCODE_MESSAGES = "https://opencode.ai/inference/anthropic/v1/messages"
+OPENCODE_MODELS = "https://opencode.ai/inference/v1/models"
+_models: dict[str, list[dict]] = {}
 EFFORT = {
     "fast": {"max_tokens": 1500, "thinking": 0},
     "balanced": {"max_tokens": 4096, "thinking": 0},
@@ -73,16 +78,90 @@ def _post(url: str, headers: dict, body: dict, timeout: int) -> dict:
     return out
 
 
+def _endpoint(base: str, path: str) -> str:
+    if base == OPENCODE_OPENAI:
+        if path == "/models":
+            return OPENCODE_MODELS
+        if path == "/messages":
+            return OPENCODE_MESSAGES
+    return base + path
+
+
+def _bearer(s: dict) -> dict:
+    return {"Authorization": f"Bearer {s['key']}"} if s["key"] else {}
+
+
+def _get(url: str, headers: dict, timeout: int) -> dict:
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": UA, "Accept": "application/json", **headers})
+    host = urllib.parse.urlparse(url).netloc
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(MAX_REPLY + 1)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise AIError(401, f"{host} refused the request; check the API key in AI settings.")
+        raise AIError(502, f"{host} answered {e.code} when asked for its models.")
+    except (urllib.error.URLError, OSError) as e:
+        raise AIError(502, f"Could not reach {host} ({getattr(e, 'reason', e)}).")
+    try:
+        out = json.loads(raw)
+    except ValueError:
+        raise AIError(502, f"{host} sent something that is not JSON.")
+    return out if isinstance(out, dict) else {"data": out}
+
+
+def _says_anthropic(entry: dict) -> bool:
+    api = entry.get("api")
+    if entry.get("recommended_api") == "messages" or (isinstance(api, dict) and "messages" in api):
+        return True
+    return any("anthropic" in str(entry.get(k) or "").lower() for k in ("owned_by", "provider", "type", "format", "api_format"))
+
+
+def models(s: dict) -> list[dict]:
+    headers = {"x-api-key": s["key"], "anthropic-version": ANTHROPIC_VERSION} if s["provider"] == "anthropic" else _bearer(s)
+    body = _get(_endpoint(s["baseUrl"], "/models"), headers, 20)
+    rows = body.get("data") or body.get("models") or []
+    found: dict[str, dict] = {}
+    for m in rows if isinstance(rows, list) else []:
+        if isinstance(m, dict):
+            mid = str(m.get("id") or m.get("name") or "").removeprefix("models/")
+            if mid:
+                found[mid] = {"id": mid, "messages": s["provider"] == "anthropic" or _says_anthropic(m)}
+    listed = sorted(found.values(), key=lambda m: m["id"])
+    _models[s["baseUrl"]] = listed
+    return listed
+
+
+def known_models(s: dict) -> list[str]:
+    return [m["id"] for m in _models.get(s["baseUrl"]) or []]
+
+
+def wire(s: dict, model: str) -> str:
+    if s["provider"] == "anthropic":
+        return "messages"
+    if s["provider"] != "opencode-zen":
+        return "chat"
+    if model.startswith("gpt-"):
+        return "responses"
+    listed = _models.get(s["baseUrl"])
+    if listed is None:
+        try:
+            listed = models(s)
+        except AIError:
+            listed = []
+    return "messages" if any(m["id"] == model and m["messages"] for m in listed) else "chat"
+
+
 def anthropic_complete(s: dict, system: str, messages: list[dict], model: str, effort: str, timeout: int) -> dict:
     cfg = EFFORT[effort]
     msgs = _tidy(messages)
     if not msgs:
         raise AIError(400, "There is nothing to send.")
     body: dict = {"model": model, "max_tokens": cfg["max_tokens"], "system": system, "messages": msgs}
-    if cfg["thinking"]:
+    if cfg["thinking"] and s["provider"] == "anthropic":
         body["thinking"] = {"type": "enabled", "budget_tokens": cfg["thinking"]}
-    base = s["baseUrl"] or "https://api.anthropic.com"
-    out = _post(f"{base}/v1/messages", {"x-api-key": s["key"], "anthropic-version": "2023-06-01"}, body, timeout)
+    headers = {"x-api-key": s["key"], "anthropic-version": ANTHROPIC_VERSION, **({} if s["provider"] == "anthropic" else _bearer(s))}
+    out = _post(_endpoint(s["baseUrl"], "/messages"), headers, body, timeout)
     text = "".join(str(b.get("text") or "") for b in out.get("content") or [] if isinstance(b, dict) and b.get("type") == "text")
     if not text.strip():
         raise AIError(502, "The model sent back no text.")
@@ -96,9 +175,7 @@ def openai_complete(s: dict, system: str, messages: list[dict], model: str, effo
     if not msgs:
         raise AIError(400, "There is nothing to send.")
     body = {"model": model, "max_tokens": cfg["max_tokens"], "messages": [{"role": "system", "content": system}, *msgs]}
-    headers = {"Authorization": f"Bearer {s['key']}"} if s["key"] else {}
-    base = s["baseUrl"] or "https://api.openai.com/v1"
-    out = _post(f"{base}/chat/completions", headers, body, timeout)
+    out = _post(_endpoint(s["baseUrl"], "/chat/completions"), _bearer(s), body, timeout)
     try:
         text = str(out["choices"][0]["message"]["content"] or "")
     except (KeyError, IndexError, TypeError):
@@ -109,10 +186,26 @@ def openai_complete(s: dict, system: str, messages: list[dict], model: str, effo
     return {"text": text.strip(), "model": str(out.get("model") or model), "usage": {"input": use.get("prompt_tokens"), "output": use.get("completion_tokens")}}
 
 
+def responses_complete(s: dict, system: str, messages: list[dict], model: str, effort: str, timeout: int) -> dict:
+    msgs = _tidy(messages)
+    if not msgs:
+        raise AIError(400, "There is nothing to send.")
+    body = {"model": model, "max_output_tokens": EFFORT[effort]["max_tokens"], "instructions": system, "input": msgs}
+    out = _post(_endpoint(s["baseUrl"], "/responses"), _bearer(s), body, timeout)
+    text = str(out.get("output_text") or "") or "".join(
+        str(c.get("text") or "") for o in out.get("output") or [] if isinstance(o, dict) and o.get("type") == "message"
+        for c in o.get("content") or [] if isinstance(c, dict))
+    if not text.strip():
+        raise AIError(502, "The model sent back no text.")
+    use = out.get("usage") or {}
+    return {"text": text.strip(), "model": str(out.get("model") or model), "usage": {"input": use.get("input_tokens"), "output": use.get("output_tokens")}}
+
+
 def complete(s: dict, system: str, messages: list[dict], model: str, effort: str) -> dict:
     timeout = {"fast": 60, "balanced": 120, "thorough": 240}[effort]
-    fn = anthropic_complete if s["provider"] == "anthropic" else openai_complete
-    return fn(s, system, messages, model or s["model"], effort, timeout)
+    model = model or s["model"]
+    fn = {"messages": anthropic_complete, "responses": responses_complete}.get(wire(s, model), openai_complete)
+    return fn(s, system, messages, model, effort, timeout)
 
 
 def _same_origin(a: str, b: str) -> bool:
