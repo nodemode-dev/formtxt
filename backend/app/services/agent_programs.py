@@ -5,20 +5,30 @@ import os
 import subprocess
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 from app.core import config
 from app.services import agent_lookup, agents, claude_code, terminal
 
+agent_lookup.register("opencode", "OpenCode", ("opencode",), setting="opencodeBin", install="curl -fsSL https://opencode.ai/install | bash",
+                      install_windows="npm install -g opencode-ai", home=(".opencode/bin",), windows=("home:.opencode/bin",))
+agent_lookup.register("ollama", "Ollama", ("ollama",), setting="ollamaBin", install="curl -fsSL https://ollama.com/install.sh | sh",
+                      install_windows="irm https://ollama.com/install.ps1 | iex", windows=("local:Programs/Ollama",), mac_files=("Ollama.app/Contents/Resources/ollama",))
+agent_lookup.PROGRAMS["grok"]["title"] = "Grok Build"
 PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash"},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
-    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
+    "grok": {"bin": "grok", "title": "Grok Build", "install": agent_lookup.install("grok")},
+    "opencode": {"bin": "opencode", "title": "OpenCode", "install": agent_lookup.install("opencode")},
+    "ollama": {"bin": "ollama", "title": "Ollama", "install": agent_lookup.install("ollama")},
 }
-TABS = ("codex", "cursor", "antigravity", "grok")
+TABS = ("codex", "cursor", "antigravity", "grok", "opencode", "ollama")
 OWN_FOLDER = ("antigravity", "grok")
 MCP_URL_VAR = "FORMTXT_MCP_URL"
+OPENCODE_VAR = "OPENCODE_CONFIG"
+OLLAMA_WAIT = 15.0
 SERVER = "formtxt_tab"
 _cache: dict = {"at": 0.0, "value": None}
 
@@ -79,11 +89,30 @@ def remove_tab_entry(folder: Path, token: str) -> None:
         return
 
 
+def ollama_provider() -> dict:
+    from app.services.ai import settings
+
+    return settings.find(settings.load()["providers"], "ollama") or {}
+
+
+def _ollama_note(row: dict) -> dict:
+    if row.get("installed"):
+        return row
+    address = ollama_provider().get("base_url") or ""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(address + "/models", headers={"Accept": "application/json"}), timeout=1.5) as r:
+            r.read(4096)
+    except (OSError, ValueError):
+        return row
+    return row | {"note": f"An Ollama server answers at {address}. Choose Ollama in Preferences, AI to use its models in FormTxt's AI features."}
+
+
 def status(fresh: bool = False) -> dict:
     out = {}
     for kind, p in PROGRAMS.items():
         found = claude_code.located(kind, fresh)
-        out[kind] = agent_lookup.answer(found, p["install"], claude_code.OTHERWISE) | {"signedIn": None, "install": "" if found.state == "runs" else p["install"], "title": p["title"]}
+        out[kind] = agent_lookup.answer(found, p["install"], claude_code.OTHERWISE) | {"signedIn": None, "install": "" if found.state == "runs" else p["install"], "title": p["title"], "label": p["title"]}
+    out["ollama"] = _ollama_note(out["ollama"])
     return out
 
 
@@ -100,7 +129,8 @@ def report(fresh: bool = False) -> dict:
         found = {}
         for kind, p in PROGRAMS.items():
             located = claude_code.located(kind, fresh)
-            found[kind] = agent_lookup.answer(located, p["install"], claude_code.OTHERWISE) | {"signedIn": None, "install": p["install"], "title": p["title"]}
+            found[kind] = agent_lookup.answer(located, p["install"], claude_code.OTHERWISE) | {"signedIn": None, "install": p["install"], "title": p["title"], "label": p["title"]}
+        found["ollama"] = _ollama_note(found["ollama"])
         _cache.update(at=time.time(), value=found)
     return {"claude": {**claude_code.info(fresh=fresh), "title": "Claude Code"}, **_cache["value"]}
 
@@ -145,6 +175,27 @@ def cursor_config(folder: str) -> str | None:
     return str(path)
 
 
+def opencode_config() -> Path:
+    folder = config.data_dir() / "agent-files"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    entry = {"type": "remote", "url": "{env:" + MCP_URL_VAR + "}", "enabled": True, "headers": {agents.INAPP_HEADER: "{env:" + claude_code.INAPP_VAR + "}"}}
+    path = folder / "opencode-tab.json"
+    _replace(path, {"$schema": "https://opencode.ai/config.json", "mcp": {SERVER: entry}})
+    return path
+
+
+def ollama_argv(path: str) -> list[str]:
+    chosen = ollama_provider().get("model") or ""
+    if not chosen:
+        try:
+            out = agent_lookup.run([path, "list"], claude_code.child_env(path), OLLAMA_WAIT)
+            rows = [line.split()[0] for line in (out.stdout or "").splitlines()[1:] if line.strip()]
+        except (OSError, subprocess.SubprocessError):
+            rows = []
+        chosen = rows[0] if rows else ""
+    return agent_lookup.start_argv([path, "run", chosen] if chosen else [path, "list"])
+
+
 def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: str | None = None) -> dict:
     if kind not in TABS:
         raise ValueError(f"No agent program called {kind}")
@@ -152,6 +203,9 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
     path = found.path
+    if kind == "ollama":
+        session = terminal.open_session(claude_code.workdir(document_folder), cols, rows, PROGRAMS[kind]["title"], ollama_argv(path), terminal.base_env(), kind)
+        return session.describe()
     argv = tab_argv(kind, path, port)
     own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = str(own) if own else claude_code.workdir(document_folder)
@@ -159,6 +213,8 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
         cursor_config(folder)
     token = agents.issue()
     env = claude_code.terminal_env(token, path, {MCP_URL_VAR: f"http://127.0.0.1:{port}/mcp"})
+    if kind == "opencode":
+        env[OPENCODE_VAR] = str(opencode_config())
     try:
         if own:
             write_tab_entry(own, port, token)

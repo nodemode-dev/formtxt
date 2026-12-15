@@ -45,9 +45,12 @@
       "terminal",
       "claude-code",
       "codex",
+      "opencode",
+      "grok-build",
       "cursor",
       "antigravity",
-      "grok",
+      "ollama",
+      "termux",
       "activity"
     ]
   },
