@@ -17,7 +17,7 @@ These run in the formtxt folder. Run them yourself only when you have a shell to
 | Install or update the engine and window dependencies | `./formtxt install` |
 | Connect Claude Code, Codex, Cursor and Antigravity to FormTxt for this user | `./formtxt agents install` (add `--dry-run` first to see the changes) |
 | Run the MCP server as a client would (stdio) | `./formtxt mcp` (starts the engine if none is running) |
-| Run one command from a shell | `./formtxt cli run <id> key=value` (the window must be open) |
+| Run one command from a shell | `./formtxt cli run [id] key=value` (the window must be open) |
 | Windows | the same as `formtxt.bat mcp`, `formtxt.bat agents install` |
 
 Inside the formtxt repository `.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` already run `./formtxt mcp`, so the tools connect without setup.
