@@ -40,7 +40,8 @@ something outside it could get in:
   to open takes the key, so open the window before anything else.
 - **The terminal dock**: anything that lets a web page, a document or another machine
   reach the shells the engine runs.
-- **Keys and passwords** kept in the system password store, and **password-protected
+- **Keys and passwords** kept in the system password store or, where there is none,
+  in the encrypted secrets file (its key in the Android Keystore on Android), and **password-protected
   documents**: anything that leaks a key or password, or reads a protected document's
   content without its password.
 - **Opening files**: a .docx, .odt, .rtf, .html, Markdown or `.ftxt` file, or an

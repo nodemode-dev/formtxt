@@ -101,14 +101,14 @@ Version 0.40.0 · Apache-2.0 · macOS, Windows, Linux (browser, or the desktop a
 
 ## Built for agents
 
-The editor's commands live in one catalogue, and the window and the terminal call the same ones. The terminal dock (View > Terminal) opens shells, Claude Code tabs with FormTxt's commands attached, a Chat tab, and Codex, Cursor, Antigravity and Grok tabs when those programs are on this computer; each program is your own install. A program that is missing gets an Install button in the dock (and View > Install Agent Program), which runs its maker's installer in a dock tab with the command shown.
+The editor's commands live in one catalogue, and the window and the terminal call the same ones. The terminal dock (View > Terminal) opens shells, Claude Code tabs with FormTxt's commands attached, a Chat tab, and Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama tabs when those programs are on this computer; each program is your own install. A Providers tab shows the language model provider FormTxt's AI features use. A program that is missing gets an Install button in the dock (and View > Install Agent Program), which runs its maker's installer in a dock tab with the command shown.
 
 ```sh
 ./formtxt cli list                                                  # the command catalogue
 ./formtxt cli describe tools.stats                                  # one command and its arguments
 ./formtxt cli run edit.replaceAll find=draft replace=final          # run a command in the open window, as an outside agent
-./formtxt mcp                                                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
-./formtxt agents install                                            # register that server and the formtxt-driving skill for this user
+./formtxt mcp                                                       # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
+./formtxt agents install                                            # register that server (Claude Code, Codex, Cursor, Antigravity, OpenCode) and the formtxt-driving skill for this user
 ```
 
 ### Mail merge and list reports
@@ -127,11 +127,24 @@ The commands need the window open, and each one an outside agent runs asks you i
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
 
+### AI providers
+
+The AI features (the AI panel, rewrite, summary, translation, research, pictures) use the provider you choose in Preferences, AI or the AI settings dialog: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible address with its key and model. List models asks the provider which models it offers. Each provider keeps its own key, in your system's password store or, where there is none, in an encrypted file only you can read. AI is off until you turn it on, and nothing is sent anywhere while it is off. Settings from earlier versions move over on first start.
+
+## Window and menus
+
+On Linux and Windows FormTxt draws its own titlebar: the app mark, the menu bar, the title and the window buttons in one row, with resize edges on every side. On Linux, Preferences, Interface, Window has "Use the desktop's titlebar", which puts the desktop's titlebar back with FormTxt's menus in a row under it. On macOS the menus are only in the menu bar at the top of the screen.
+
+## Android
+
+FormTxt runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. It is the same window and engine as the desktop app, run inside the app. A wide window with a mouse gets the desktop layout, tablets get touch-sized menus and buttons, and phones get one column; the full menu row shows everywhere and scrolls sideways when it is too narrow. Open or share `.ftxt`, Word, OpenDocument text, RTF, Markdown, HTML and plain text files to FormTxt; downloads and exports go through Android's save sheet. Claude Code, Codex, OpenCode and Grok Build run in [Termux](https://termux.dev) from the dock's Termux agents tab, which explains the two setup steps it needs; Ollama is reached by its address as a provider. Terminal tabs, Cursor, Antigravity and OCR of scanned PDFs stay on the desktop. The APK carries FormSlot as its own program (GPL-3.0, see [`NOTICE.md`](NOTICE.md)). Build it with `setup/build_android`; see [`android/README.md`](android/README.md).
+
 ## Under the hood
 
 - **Frontend:** vanilla TypeScript and Vite, with ProseMirror editing and its own page layout.
 - **Engine:** Python and FastAPI own the `.ftxt` model, file exchange, proofing and exports.
 - **Desktop:** a Tauri 2 shell around the same UI, with the engine frozen as a sidecar.
+- **Android:** a Kotlin shell (`android/`) with the engine run by Chaquopy and the window in a WebView.
 - **Format:** `.ftxt` is a zip of `document.json` and `media/`; the contract is [`docs/FORMAT.md`](docs/FORMAT.md).
 - **Tested:** backend tests in `backend/tests` (library, exchange, versions, format, boot) and a window test in `frontend/tests/window`.
 
