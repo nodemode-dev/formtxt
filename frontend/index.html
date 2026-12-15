@@ -98,6 +98,7 @@
   if (tc) tc.setAttribute('content', p[0]);
   if (window.__TAURI_INTERNALS__ && /Mac/.test(navigator.platform)) root.classList.add('has-native-menus');
   else if (window.__TAURI_INTERNALS__ && window.__FORMTXT_TITLEBAR !== 'desktop') root.classList.add('has-caption-buttons');
+  else if (window.__FORM_PLATFORM__ && window.__FORM_PLATFORM__.os === 'android' && /^(desktop|tablet|phone)$/.test(window.__FORM_PLATFORM__.form)) root.classList.add('ft-form-' + window.__FORM_PLATFORM__.form);
   try {
     var pr = JSON.parse(localStorage.getItem('formtxt.prefs') || '{}');
     if (pr.reduceMotion === true) root.setAttribute('data-motion', 'reduced');

@@ -1,4 +1,5 @@
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockChannel, DockChatEvent, DockTerminal, StoredChoice, StoredChoiceState } from './dock/adapter';import { jsonLegacy } from './dock/state';
+import { onAndroid } from './android';
 import { api, EngineError } from './io/api';
 import { socketTo, term } from './io/terminal-api';
 import { keyHeaders } from './io/window-key';
@@ -113,7 +114,7 @@ export function formtxtDock(openSettings: () => void, own: () => DockAppTab[] = 
     isDockChord,
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey,
-    tabs: () => ({ builtin: DESKTOP_TABS, own: own() }),
+    tabs: () => (onAndroid() ? { builtin: [], own: own() } : { builtin: DESKTOP_TABS, own: own() }),
     classes: { iconButton: 'ft-tt-btn', button: 'ft-btn sm', primaryButton: 'ft-btn sm cta', input: 'ft-input', select: 'ft-input', note: 'ft-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
