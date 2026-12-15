@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.41.0 · 2026-12-15
+
+The Android suite release, shared with the rest of the Form family.
+
+- FormTxt for Android: the same window and engine on Android 14 and newer (64-bit Arm), for tablets, Samsung DeX, Chromebooks and phones. A wide window with a mouse gets the desktop layout, tablets get touch-sized menus and buttons, and phones get one column; the full menu row shows on every form factor and scrolls sideways when it is too narrow.
+- On Android, open or share `.ftxt`, Word, OpenDocument text, RTF, Markdown, HTML and plain text files to FormTxt, or share text to start a document. Downloads and exports go through Android's save sheet.
+- On Android, Claude Code, Codex, OpenCode and Grok Build run in Termux from the dock's Termux agents tab, which lists only the agents Termux has and explains the two setup steps when it cannot reach them. Terminal tabs, Cursor, Antigravity and reading text from scanned PDFs stay on the desktop, and say so.
+- AI providers: Preferences, AI and the AI settings dialog offer OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama and LM Studio, plus your own OpenAI-compatible provider with a name, address, key and model. Each provider keeps its own key and model, and List models asks the provider which models it offers. Your existing AI settings and key move over the first time FormTxt starts. AI stays off until you turn it on.
+- OpenCode models are sent to the endpoint they need (GPT models to Responses, Anthropic models to Messages, the rest to chat completions). Ollama and LM Studio can be on another computer: change their address.
+- The terminal dock adds OpenCode and Ollama tabs when those programs are on this computer, and View > Install Agent Program installs them. Grok is now named Grok Build. A Providers tab in the dock shows the provider FormTxt's AI features use. `./formtxt agents install` also registers FormTxt with OpenCode.
+- Linux and Windows: FormTxt draws its own titlebar, with the app mark, the menus, the title, the window buttons and resize edges. On Linux, Preferences, Interface, Window has "Use the desktop's titlebar" to put the desktop's back, with FormTxt's menus in a row under it.
+- macOS: the menus are only in the menu bar at the top of the screen; FormTxt never draws a menu bar inside its window there.
+- Keys and passwords: where there is no system password store, FormTxt keeps them in an encrypted file only you can read (its key in the Android Keystore on Android). Keys saved as plain files before are encrypted the first time they are read.
+- FormSlot Status in the View menu says whether FormSlot, the codebase memory agents use, is available. The Android app carries FormSlot as its own program; its code there is GPL-3.0 (see NOTICE.md).
+- The browser demos show this version.
+
 ## 0.40.0 · 2026-12-11
 
 The FormAI suite release, shared with the rest of the Form family.
