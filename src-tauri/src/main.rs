@@ -29,6 +29,7 @@ mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
@@ -163,7 +164,9 @@ fn open_main(handle: &tauri::AppHandle, url: tauri::Url, key: Option<String>) ->
         .background_color(reveal::BACKGROUND)
         .inner_size(width, height)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
-        .disable_drag_drop_handler();
+        .decorations(titlebar::decorated(handle))
+        .disable_drag_drop_handler()
+        .initialization_script(format!("window.__FORMTXT_TITLEBAR = {:?};", if titlebar::decorated(handle) { "desktop" } else { "own" }));
     let origin = url.origin().ascii_serialization();
     let builder = match &key {
         Some(value) => builder.initialization_script(format!(
@@ -226,7 +229,9 @@ fn main() {
             desktop_entry_status,
             desktop_entry_set,
             ui_scale::ui_scale_get,
-            ui_scale::ui_scale_set
+            ui_scale::ui_scale_set,
+            titlebar::titlebar_get,
+            titlebar::titlebar_set
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

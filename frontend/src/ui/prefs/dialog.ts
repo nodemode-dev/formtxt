@@ -13,6 +13,7 @@ import { icon } from '../icons';
 import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
 import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
+import { titlebarState, useDesktopTitlebar } from '../shell/caption-buttons';
 import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
 import { THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
 import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
@@ -116,6 +117,8 @@ class PrefsDialog {
   private readonly copyDir = el<HTMLButtonElement>('<button type="button" class="ft-btn">Copy path</button>');
   private readonly storeNote = nt('', true);
   private readonly menuEntryRow = toggleRow('Add to the applications menu (AppImage)', (v) => { void setDesktopEntry(v).catch(fail); });
+  private readonly titlebarRow = toggleRow('Use the desktop\'s titlebar', (v) => { void useDesktopTitlebar(v).then((s) => this.titlebarRow.set(s.desktop)).catch(fail); });
+  private readonly titlebarGroup = grp('Window', this.titlebarRow.el, nt('FormTxt draws its own titlebar, with the menus, the title and the window buttons in one row. With this on, the desktop draws the titlebar and FormTxt\'s menus sit in their own row under it.'));
   private readonly menuEntryGroup = grp('Applications menu', this.menuEntryRow.el, nt('FormTxt adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
   private readonly resetBtn = el<HTMLButtonElement>('<button type="button" class="ft-btn danger">Reset All Preferences...</button>');
   private readonly resetCancel = el<HTMLButtonElement>('<button type="button" class="ft-btn ft-prefs-invisible">Cancel</button>');
@@ -255,7 +258,10 @@ class PrefsDialog {
     this.add('Interface',
       grp('Theme', this.grid, nt('Theme and accent are shared with other NodeMode apps on this device.'), this.autoRow.el, cols(this.lightRow.el, this.darkRow.el), nt('Match System Appearance switches between the light and dark theme chosen here when the appearance of the computer changes; picking a theme by hand stays until the next change.'), this.accentRow.el, this.intensityRow.el, nt('Intensity sets how strongly the accent tints what it marks, such as selected rows and the Home banner; 100% is the design\'s.')),
       grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).'), this.scaleRow.el, this.scaleCustomRow.el, nt('Interface size makes the whole window larger or smaller: menus, ribbon, panels and the page together. A custom size can be 50 to 200%. View, Interface Size has the same steps.')),
-      grp('Motion', this.animRow.el));
+      grp('Motion', this.animRow.el),
+      this.titlebarGroup);
+    this.titlebarGroup.hidden = !titlebarState.setting;
+    this.titlebarRow.set(titlebarState.desktop);
     this.add('Display',
       grp('Document view', this.rulerRow.el, this.pagelessRow.el, this.multiRow.el, nt('These act on the open document. Ruler shows or hides the ruler above the page; side by side needs every page to be the same size.', true)),
       grp('Page guides', this.gridRow.el, this.gridStepRow.el, nt('Gridlines line up text, pictures and shapes over the page body. They are never printed. Kept for every document.')),
