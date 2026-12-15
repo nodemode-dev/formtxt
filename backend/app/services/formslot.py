@@ -12,6 +12,7 @@ from app.core import config
 PROTOCOL = "2025-11-25"
 WAIT = 60.0
 _lock = threading.Lock()
+_pending_lock = threading.Lock()
 _held: dict = {}
 
 
@@ -31,23 +32,36 @@ def _send(proc: subprocess.Popen, message: dict) -> None:
     proc.stdin.flush()
 
 
-def _answer(proc: subprocess.Popen, mid: int) -> dict:
-    box: dict = {}
+def _read(proc: subprocess.Popen, pending: dict) -> None:
+    for line in proc.stdout:
+        try:
+            got = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(got, dict) or "id" not in got:
+            continue
+        with _pending_lock:
+            slot = pending.get(got["id"])
+        if slot is not None:
+            slot["answer"] = got
+            slot["ready"].set()
+    with _pending_lock:
+        for slot in pending.values():
+            slot["ready"].set()
 
-    def read() -> None:
-        for line in proc.stdout:
-            try:
-                got = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(got, dict) and got.get("id") == mid:
-                box["answer"] = got
-                return
 
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    reader.join(WAIT)
-    answer = box.get("answer")
+def _ask(proc: subprocess.Popen, mid: int, message: dict) -> dict:
+    pending = _held["pending"]
+    slot = {"ready": threading.Event()}
+    with _pending_lock:
+        pending[mid] = slot
+    try:
+        _send(proc, message)
+        slot["ready"].wait(WAIT)
+    finally:
+        with _pending_lock:
+            pending.pop(mid, None)
+    answer = slot.get("answer")
     if answer is None:
         raise FormSlotError("FormSlot gave no answer")
     if "error" in answer:
@@ -64,10 +78,10 @@ def _process() -> subprocess.Popen:
         raise FormSlotError("FormSlot is not in this build")
     proc = subprocess.Popen([path, "mcp"], cwd=str(config.documents_dir()), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             text=True, bufsize=1)
-    _held.update(proc=proc, next=1)
-    _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
-                 "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "formtxt", "version": config.VERSION}}})
-    _held["server"] = _answer(proc, 0).get("serverInfo")
+    _held.update(proc=proc, next=1, pending={})
+    threading.Thread(target=_read, args=(proc, _held["pending"]), name="formslot-reader", daemon=True).start()
+    _held["server"] = _ask(proc, 0, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                                     "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "formtxt", "version": config.VERSION}}}).get("serverInfo")
     _send(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
     return proc
 
@@ -77,8 +91,7 @@ def _call(method: str, params: dict) -> dict:
         proc = _process()
         mid = _held["next"]
         _held["next"] = mid + 1
-        _send(proc, {"jsonrpc": "2.0", "id": mid, "method": method, "params": params})
-        return _answer(proc, mid)
+        return _ask(proc, mid, {"jsonrpc": "2.0", "id": mid, "method": method, "params": params})
 
 
 def status() -> dict:
