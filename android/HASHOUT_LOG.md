@@ -8,7 +8,7 @@ Living log for the Android shell, v0.41.0. The Kotlin carries no comments; the r
 settings.gradle.kts, build.gradle.kts   one app module; AGP 8.13.2, Kotlin 2.2.21, Chaquopy 17.2.0, Gradle 8.14.3
 app/build.gradle.kts                    version from src-tauri/tauri.conf.json or -PformtxtVersion, arm64-v8a, minSdk 34, signing, chaquopy block
 app/src/main/AndroidManifest.xml        one activity, the text document VIEW and SEND filters, FileProvider, EngineProvider, loopback-only cleartext
-app/src/main/java/ai/nodemode/formtxt/  FormtxtApp (owns Engine), Engine, MainActivity (WebView, bridge), Files, Termux and EngineProvider (shared)
+app/src/main/java/ai/nodemode/formtxt/  FormtxtApp (owns Engine), Engine, MainActivity (WebView, bridge), Files, SecretKey, Termux and EngineProvider (shared)
 staged/                                 written by setup/build_android, never committed: python sources, formtxt_res, wheels, jniLibs, venv, site
 ```
 
@@ -26,6 +26,10 @@ FormTxt opens `.ftxt` (`application/x-formtxt`, from `docs/FORMAT.md`), Word, Op
 
 The window's downloads are blob links clicked from script, which an Android WebView ignores. The window sends the bytes as base64 with a name and a type (`FormtxtAndroid.save` or `.share`); the shell writes them to `files/FormTxt/Exports` on its I/O thread, then opens `ACTION_CREATE_DOCUMENT` (the copy is deleted after the person picks a place or cancels) or a share sheet through the FileProvider. Every bridge call first checks that the WebView is still on the engine's origin.
 
-## 4. Termux and the engine provider · v0.41.0 (Termux.kt, EngineProvider.kt; MainActivity.Bridge.termux*)
+## 4. The secrets key lives in the Android Keystore · v0.41.0 (SecretKey.dataKey; Engine.whenReady)
+
+Android has no keychain the engine's keyring can use, and the family rule is no memory-only key store, so provider keys and passwords go to the engine's encrypted secrets file. Its 32-byte data key is made once, wrapped with an AES-256-GCM key that stays inside the Android Keystore, and kept in `noBackupFilesDir` (never in a backup). `Engine` unwraps it and passes it to `formtxt_android.start` as an argument, not through the environment.
+
+## 5. Termux and the engine provider · v0.41.0 (Termux.kt, EngineProvider.kt; MainActivity.Bridge.termux*)
 
 Both files are the family's shared copies (the reference every Form app copies), unchanged except the package line (C5 decision 2, C9 revised). `Termux.probe` calls back on the main thread, so the bridge hands its JSON (`State.json()`) straight to the window. The manifest declares no permission of its own: the provider is exported and answers only callers with the same signature, `Engine` publishes the address, key and `/mcp` once the engine serves and calls `EngineProvider.clear()` when the start fails and when the engine's thread ends.

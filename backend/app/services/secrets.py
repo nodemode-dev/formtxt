@@ -1,3 +1,4 @@
+import base64
 import os
 from pathlib import Path
 
@@ -20,30 +21,87 @@ def _store():
 
 def where() -> dict:
     kr = _store()
-    return {"store": "system" if kr else "file", "backend": type(kr).__name__ if kr else "file readable only by you"}
+    return {"store": "system" if kr else "file", "backend": type(kr).__name__ if kr else "encrypted file readable only by you" + (", its key in the Android Keystore" if _given["key"] else "")}
+
+
+SEALED = "ftxs1:"
+STORE_KEY = ".store-key"
+_given: dict = {"key": None}
+
+
+def use_key(raw: bytes) -> None:
+    if len(raw) != 32:
+        raise ValueError("the secrets key must be 32 bytes")
+    _given["key"] = raw
 
 
 def _file(name: str) -> Path:
     return config.data_dir() / "secrets" / f"{name}.key"
 
 
-def _file_read(name: str) -> str | None:
+def _folder() -> Path:
+    folder = config.data_dir() / "secrets"
+    folder.mkdir(parents=True, exist_ok=True)
     try:
-        return _file(name).read_text(encoding="utf-8") or None
+        os.chmod(folder, 0o700)
     except OSError:
+        pass
+    return folder
+
+
+def _store_key() -> bytes:
+    if _given["key"]:
+        return _given["key"]
+    path = _folder() / STORE_KEY
+    try:
+        found = path.read_bytes()
+        if len(found) == 32:
+            return found
+    except OSError:
+        pass
+    made = os.urandom(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(made)
+    return made
+
+
+def _seal(value: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    nonce = os.urandom(12)
+    return SEALED + base64.b64encode(nonce + AESGCM(_store_key()).encrypt(nonce, value.encode("utf-8"), b"formtxt-secret")).decode("ascii")
+
+
+def _open(text: str) -> str | None:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    try:
+        raw = base64.b64decode(text[len(SEALED):])
+        return AESGCM(_store_key()).decrypt(raw[:12], raw[12:], b"formtxt-secret").decode("utf-8")
+    except (ValueError, InvalidTag):
         return None
 
 
-def _file_write(name: str, value: str) -> None:
-    path = _file(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _file_read(name: str) -> str | None:
     try:
-        os.chmod(path.parent, 0o700)
+        text = _file(name).read_text(encoding="utf-8")
     except OSError:
-        pass
+        return None
+    if not text:
+        return None
+    if text.startswith(SEALED):
+        return _open(text)
+    _file_write(name, text)
+    return text
+
+
+def _file_write(name: str, value: str) -> None:
+    path = _folder() / f"{name}.key"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(value)
+        f.write(_seal(value))
     try:
         os.chmod(path, 0o600)
     except OSError:

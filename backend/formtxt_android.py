@@ -39,7 +39,7 @@ def _environment(home: str, native: str, port: int) -> Path:
     return data
 
 
-def start(home: str, native: str = "") -> str:
+def start(home: str, native: str = "", secret: bytes = b"") -> str:
     if _HELD.get("address"):
         return _HELD["address"]
     port = _free_port()
@@ -48,6 +48,10 @@ def start(home: str, native: str = "") -> str:
     import uvicorn
 
     from app.core import config, runtime
+    from app.services import secrets
+
+    if secret:
+        secrets.use_key(bytes(secret))
 
     try:
         runtime.start_logging(config.data_dir())

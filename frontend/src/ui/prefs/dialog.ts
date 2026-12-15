@@ -627,7 +627,7 @@ class PrefsDialog {
     if (this.pexelsRow.input.placeholder !== hint) this.pexelsRow.input.placeholder = hint;
     this.pexelsForget.setEnabled(!!e.pexelsKeySet);
     const store = e.secretStore;
-    const where = store ? (store.store === 'system' ? 'Keys are kept in your system\'s password store.' : 'Keys are kept in a file on this computer that only you can read.') : '';
+    const where = store ? (store.store === 'system' ? 'Keys are kept in your system\'s password store.' : `Keys are kept encrypted in a file only you can read${store.backend.includes('Android Keystore') ? ', with its key in the Android Keystore' : ''}.`) : '';
     setText(this.privacyNote, where);
     setText(this.storeNote, where);
   }
