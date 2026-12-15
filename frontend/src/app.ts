@@ -280,6 +280,15 @@ export async function startApp(): Promise<void> {
   for (const [kind, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['ollama', 'Ollama']] as const) {
     commands.register({ id: `terminal.install.${kind}`, label: `Install ${name}`, group: 'Agent', description: `Run the official installer for ${name} in a new tab of the terminal dock, with the command shown. When it finishes, FormTxt looks for ${name} again and opens it.`, run: () => dock.install(kind) });
   }
+  commands.register({
+    id: 'view.formslot', label: 'FormSlot Status', group: 'View',
+    description: 'Say whether FormSlot, the codebase memory agents use, is available to FormTxt and which tools it offers. Android builds carry it; on a computer FormTxt uses a formslot program on PATH.',
+    run: async () => {
+      const s = await api.get<{ available: boolean; said: string; tools: Array<{ name: string }> }>('/formslot');
+      toast(s.available ? `FormSlot answers with ${s.tools.length} tools: ${s.tools.map((t) => t.name).join(', ')}.` : s.said);
+      return s;
+    },
+  });
   setCmdState('view.terminal', { icon: 'terminal', checked: () => dock.isOpen() });
   setCmdState('view.newTerminal', { icon: 'plus' });
   setCmdState('agent.claudeCode', { icon: 'agent', checked: () => dock.isShowing('claude') });
