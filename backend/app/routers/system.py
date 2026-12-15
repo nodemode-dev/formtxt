@@ -47,7 +47,8 @@ def notices() -> str:
 @router.get("/capabilities")
 def capabilities() -> dict:
     return {"docx": _available("docx"), "lxml": _available("lxml"), "desktop": config.is_desktop(),
-            "dataDir": str(config.data_dir()), "port": config.port()}
+            "dataDir": str(config.data_dir()), "port": config.port(), "platform": "android" if config.on_android() else "",
+            "terminal": not config.on_android()}
 
 
 @router.post("/window/key")

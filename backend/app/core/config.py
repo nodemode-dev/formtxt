@@ -85,7 +85,14 @@ NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
 
 
 def notices_path() -> Path:
+    given = env("NOTICES")
+    if given and Path(given).is_file():
+        return Path(given)
     return (resource_dir() if getattr(sys, "frozen", False) else REPO_DIR) / NOTICES_NAME
+
+
+def on_android() -> bool:
+    return env("PLATFORM") == "android"
 
 
 def is_desktop() -> bool:

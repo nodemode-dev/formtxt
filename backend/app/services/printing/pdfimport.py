@@ -6,6 +6,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 from pdfplumber.utils import cluster_objects
 
+from app.core import config
 from app.core.ids import new_id
 from app.services import model
 
@@ -398,7 +399,7 @@ def pdf_to_document(data: bytes, filename: str = "document.pdf") -> tuple[dict, 
             if not any(c["text"].strip() for c in page.chars[:200]):
                 found = ocr_paragraphs(render[pi])
                 if found is None:
-                    state.note("Some pages are scanned images; OCR needs the optional rapidocr-onnxruntime package, so they were kept as pictures.")
+                    state.note("Some pages are scanned images; " + ("reading text from pictures (OCR) is not available on Android" if config.on_android() else "OCR needs the optional rapidocr-onnxruntime package") + ", so they were kept as pictures.")
                 elif found:
                     ocr_text[pi] = found
                     items = [it for it in items if it[0] == "line"]
@@ -500,7 +501,7 @@ def pdf_to_document(data: bytes, filename: str = "document.pdf") -> tuple[dict, 
     body = imp.body
     if not body:
         body = [{"type": "paragraph", "id": new_id("p_"), "style": "Normal", "section": sections[0]["id"], "content": []}]
-        state.note("No text was found in this PDF." + ("" if ocr_available() else " Scanned pages need the optional rapidocr-onnxruntime package for OCR."))
+        state.note("No text was found in this PDF." + ("" if ocr_available() else " Reading text from scanned pages (OCR) is not available on Android." if config.on_android() else " Scanned pages need the optional rapidocr-onnxruntime package for OCR."))
     doc["sections"] = sections
     doc["tabs"][0]["body"] = body
     doc["media"] = state.media_meta
