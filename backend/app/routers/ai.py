@@ -41,6 +41,21 @@ class SettingsBody(BaseModel):
     imageKey: str | None = Field(default=None, max_length=400)
     clearImageKey: bool = False
     effort: str | None = Field(default=None, max_length=20)
+    name: str | None = Field(default=None, max_length=80)
+    addCustom: bool = False
+    removeProvider: str | None = Field(default=None, max_length=20)
+
+
+@router.get("/ai/models")
+async def models() -> dict:
+    s = settings.load()
+    if settings.needs_key(s):
+        return {"provider": s["provider"], "models": settings.MODELS.get(s["provider"], []), "listed": False, "said": f"Add your {s['name']} API key to list its models."}
+    try:
+        rows = await asyncio.to_thread(providers.models, s)
+    except AIError as e:
+        return {"provider": s["provider"], "models": settings.MODELS.get(s["provider"], []), "listed": False, "said": str(e)}
+    return {"provider": s["provider"], "models": [m["id"] for m in rows], "listed": True, "said": ""}
 
 
 @router.post("/ai/settings")

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -73,6 +74,35 @@ async def import_files(files: list[UploadFile] = File(...)) -> dict:
     if not made and errors:
         raise HTTPException(415, " ".join(errors))
     return {"documents": made, "errors": errors}
+
+
+class InboxFile(BaseModel):
+    path: str
+
+
+def inbox_dir():
+    return config.data_dir() / "Inbox"
+
+
+@router.post("/import-inbox")
+async def import_inbox(body: InboxFile) -> dict:
+    try:
+        path = Path(body.path).resolve(strict=True)
+        path.relative_to(inbox_dir().resolve())
+    except (OSError, ValueError):
+        raise HTTPException(404, "FormTxt opens only the files Android handed to it.")
+    data = path.read_bytes()[: config.MAX_UPLOAD_BYTES + 1]
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"{path.name}: larger than FormTxt opens")
+    try:
+        made = await asyncio.to_thread(_import_one, path.name, data)
+    except (intake.Unsupported, exchange.Unsupported) as exc:
+        raise HTTPException(415, str(exc))
+    except Exception as exc:
+        raise HTTPException(415, f"{path.name}: FormTxt could not read this file ({exc}).")
+    finally:
+        path.unlink(missing_ok=True)
+    return {"documents": [made], "errors": []}
 
 
 @router.post("")

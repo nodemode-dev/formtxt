@@ -14,7 +14,20 @@ header.ft-titlebar {
   user-select: none;
 }
 :root.has-overlay-titlebar header.ft-titlebar { padding-left: var(--ft-traffic-w); }
-:root.has-caption-buttons header.ft-titlebar { padding-right: calc(var(--space-3) + 3 * var(--ft-titlebar-h)); }
+:root.has-caption-buttons header.ft-titlebar { padding-left: calc(2 * var(--space-3) + 16px); padding-right: calc(var(--space-3) + 3 * var(--ft-titlebar-h)); }
+.ft-tb-icon { position: absolute; top: 0; bottom: 0; left: var(--space-3); display: flex; align-items: center; color: var(--text-primary); }
+.ft-tb-icon[hidden] { display: none; }
+.ft-tb-icon .ft-mark { display: block; pointer-events: none; }
+.ft-resize-edges[hidden] { display: none; }
+.ft-resize { position: fixed; z-index: var(--z-overlay); }
+.ft-resize[data-dir="North"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.ft-resize[data-dir="South"] { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.ft-resize[data-dir="East"] { top: 8px; bottom: 8px; right: 0; width: 4px; cursor: ew-resize; }
+.ft-resize[data-dir="West"] { top: 8px; bottom: 8px; left: 0; width: 4px; cursor: ew-resize; }
+.ft-resize[data-dir="NorthEast"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.ft-resize[data-dir="NorthWest"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.ft-resize[data-dir="SouthEast"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.ft-resize[data-dir="SouthWest"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 
 header.ft-titlebar > .ft-menubar {
   grid-column: 1;

@@ -122,6 +122,8 @@ def _pump(session: Session, proc, gen: int) -> None:
 
 
 def _spawn(cwd: str, cols: int, rows: int, argv: list[str] | None = None, env: dict | None = None):
+    if config.on_android():
+        raise OSError("terminal tabs are not available on Android; Claude Code, Codex, OpenCode and Grok Build run in Termux, from the dock's Termux tab")
     if PtyProcess is None:
         raise OSError("the terminal needs ptyprocess (pywinpty on Windows); run ./formtxt install")
     return PtyProcess.spawn(argv or login_shell(), cwd=cwd, env=env or base_env(), dimensions=(max(MIN_ROWS, rows), max(MIN_COLS, cols)))
@@ -146,7 +148,7 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
 
 def restart(sid: str) -> Session:
     session = get(sid)
-    if session.kind not in ("shell", "claude", "codex", "cursor", "antigravity", "grok"):
+    if session.kind not in ("shell", "claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"):
         raise ValueError("The Claude terminal has no shell to restart.")
     old = session.proc
     session.gen += 1

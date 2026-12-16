@@ -1,5 +1,5 @@
-import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockChatEvent, DockTerminal, StoredChoice, StoredChoiceState } from './dock/adapter';
-import { jsonLegacy } from './dock/state';
+import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockChannel, DockChatEvent, DockTerminal, StoredChoice, StoredChoiceState } from './dock/adapter';import { jsonLegacy } from './dock/state';
+import { onAndroid } from './android';
 import { api, EngineError } from './io/api';
 import { socketTo, term } from './io/terminal-api';
 import { keyHeaders } from './io/window-key';
@@ -93,10 +93,19 @@ function socketChannel(socket: WebSocket): DockChannel {
   };
 }
 
-export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity' | 'grok'> {
+export type DockExtra = 'antigravity' | 'grok' | 'opencode' | 'ollama';
+const ALL_AGENTS = 'Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.';
+const DESKTOP_TABS: Array<'chat' | 'shell' | 'claude' | 'codex' | 'cursor' | DockExtra> = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
+
+export function formtxtDock(openSettings: () => void, own: () => DockAppTab[] = () => []): DockAdapter<DockExtra> {
   return {
     words: { app: 'FormTxt', noun: 'document', lead: LEAD, example: 'rewrite this paragraph in plain words', start: './formtxt' },
-    strings: { consentChanged: 'The Allow outside agents setting was changed outside {app}, so {app} asks again.' },
+    strings: {
+      consentChanged: 'The Allow outside agents setting was changed outside {app}, so {app} asks again.',
+      grok: 'Grok Build',
+      tourInstalledBody: `Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. ${ALL_AGENTS}`,
+      tourReadyBody: `Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. ${ALL_AGENTS}`,
+    },
     placement: {
       mode: 'own',
       storage: { key: 'formtxt.dock', legacy: jsonLegacy(['formtxt.terminal'], true) },
@@ -105,7 +114,7 @@ export function formtxtDock(openSettings: () => void): DockAdapter<'antigravity'
     isDockChord,
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => (onAndroid() ? { builtin: [], own: own() } : { builtin: DESKTOP_TABS, own: own() }),
     classes: { iconButton: 'ft-tt-btn', button: 'ft-btn sm', primaryButton: 'ft-btn sm cta', input: 'ft-input', select: 'ft-input', note: 'ft-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },

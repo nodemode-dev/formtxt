@@ -55,6 +55,12 @@ This table is the human ledger: what each component is and why it is there. The 
 | PyInstaller 6.22.3 bootloader (https://pyinstaller.org) | GPL-2.0-or-later with the PyInstaller bootloader exception, which allows the bootloader to be distributed with a frozen program under that program's own licence | starts the frozen engine; the rest of PyInstaller is a build tool and not shipped (`backend/requirements_desktop*.txt`) |
 | Other Python packages frozen into the engine | MIT: annotated-doc, annotated-types, anyio, charset-normalizer, et-xmlfile, h11, httptools, jaraco.classes, jaraco.context, jaraco.functools, jeepney, more-itertools, pydantic-core, pyyaml, six, typing-inspection, watchfiles; MIT-0: cffi; BSD-3-Clause: click, idna, protobuf, pycparser, python-dotenv, pywin32-ctypes (Windows), secretstorage, websockets; Apache-2.0: flatbuffers; Apache-2.0 OR BSD-2-Clause: packaging; MIT OR Apache-2.0: uvloop; PSF-2.0: typing-extensions and the CPython runtime; cryptography's wheel bundles OpenSSL 3 (Apache-2.0) | read from the installed metadata of `backend/requirements.txt`, 2026-10-23 |
 
+## FormSlot in Android builds
+
+The FormSlot code in Android builds of this app is licensed under GPL-3.0. Source: https://github.com/nodemode-dev/formslot
+
+FormSlot, the family's codebase memory for agents, ships inside the Android APK as its own program (`lib/arm64-v8a/libformslot.so`), which FormTxt's engine starts as a separate process and talks to over MCP on stdio only. It is never linked into FormTxt, and FormTxt's own licence (Apache-2.0) is unchanged. The desktop builds do not carry FormSlot; there FormTxt uses a `formslot` program on PATH when the person has installed one. This is the owner's decision for FormSlot (recorded in `BUILD_NOTES.md`) and the one exception to keeping GPL code out of distributed builds.
+
 ## Desktop shell: crates under other licences
 
 Tauri links these crates unedited (no `[patch]` and no vendored copy):

@@ -20,6 +20,8 @@ import { noteEdit, takeEditor } from './automation/actor';
 import { CommandPalette } from './ui/palette';
 import { Dock } from './dock/dock';
 import { formtxtDock } from './dock-adapter';
+import { ownTabs } from './dock-tabs';
+import { importInbox, startAndroid } from './android';
 import { cmdStateChanged, setCmdState } from './ui/shell/cmd';
 import { Shortcuts } from './ui/shortcuts';
 import { toast } from './ui/toast';
@@ -175,6 +177,12 @@ export async function startApp(): Promise<void> {
   }, root);
   homeRef = home;
   registerDemoCommands(commands, openDocument);
+  startAndroid((paths) => {
+    for (const path of paths) {
+      void importInbox<{ documents: DocSummary[] }>(path).then((out) => (out.documents[0] ? openDocument(out.documents[0].id) : undefined))
+        .catch((e: Error) => toast(e.message, 'error'));
+    }
+  });
   registerPrefsCommands();
   applyPrefs();
 
@@ -271,15 +279,24 @@ export async function startApp(): Promise<void> {
     description: 'List the documents in your library, newest first.',
     run: async () => (await api.get<{ documents: DocSummary[] }>('/documents')).documents,
   });
-  const dock = new Dock(formtxtDock(() => openPreferences('Privacy')));
+  const dock = new Dock(formtxtDock(() => openPreferences('Privacy'), ownTabs((id) => { void commands.run(id); })));
   shortcuts.dockKeeps = (e) => dock.keeps(e);
   commands.register({ id: 'view.terminal', label: 'Terminal', group: 'View', description: 'Show or hide the terminal dock, at the bottom of the window or in a column at its right. Shells and Claude Code keep running while it is hidden.', keys: ['Ctrl+J'], run: () => { dock.toggle(); return dock.isOpen(); } });
   commands.register({ id: 'view.newTerminal', label: 'New Terminal', group: 'View', description: 'Open a new shell tab in the terminal dock.', run: async () => { await dock.newTerminal(); return true; } });
   commands.register({ id: 'agent.claudeCode', label: 'Claude Code', group: 'Agent', description: 'Open Claude Code in a tab of the terminal dock, with FormTxt\'s commands attached, or hide the dock while it shows Claude Code.', run: async () => { await dock.toggleKind('claude'); return dock.isShowing('claude'); } });
   commands.register({ id: 'agent.chat', label: 'Chat with Claude', group: 'Agent', description: 'Open the Chat tab of the terminal dock and talk with Claude about your document, or hide the dock while it shows the chat.', run: async () => { await dock.toggleKind('chat'); return dock.isShowing('chat'); } });
-  for (const [kind, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const) {
+  for (const [kind, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['ollama', 'Ollama']] as const) {
     commands.register({ id: `terminal.install.${kind}`, label: `Install ${name}`, group: 'Agent', description: `Run the official installer for ${name} in a new tab of the terminal dock, with the command shown. When it finishes, FormTxt looks for ${name} again and opens it.`, run: () => dock.install(kind) });
   }
+  commands.register({
+    id: 'view.formslot', label: 'FormSlot Status', group: 'View',
+    description: 'Say whether FormSlot, the codebase memory agents use, is available to FormTxt and which tools it offers. Android builds carry it; on a computer FormTxt uses a formslot program on PATH.',
+    run: async () => {
+      const s = await api.get<{ available: boolean; said: string; tools: Array<{ name: string }> }>('/formslot');
+      toast(s.available ? `FormSlot answers with ${s.tools.length} tools: ${s.tools.map((t) => t.name).join(', ')}.` : s.said);
+      return s;
+    },
+  });
   setCmdState('view.terminal', { icon: 'terminal', checked: () => dock.isOpen() });
   setCmdState('view.newTerminal', { icon: 'plus' });
   setCmdState('agent.claudeCode', { icon: 'agent', checked: () => dock.isShowing('claude') });

@@ -1,17 +1,7 @@
 import type { Commands } from './cmd';
 import type { MenuDef, MenuItem as MenuSpec } from './types';
 
-export const MENUS_IN_WINDOW_KEY = 'formtxt.menusInWindow';
-
-export function menusInWindow(): boolean {
-  try { return localStorage.getItem(MENUS_IN_WINDOW_KEY) === '1'; } catch { return false; }
-}
-
-export function setMenusInWindow(on: boolean): void {
-  try { localStorage.setItem(MENUS_IN_WINDOW_KEY, on ? '1' : '0'); } catch { void 0; }
-}
-
-export const wantsNativeMenus = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform) && !menusInWindow();
+export const wantsNativeMenus = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
 
 export function accelerator(combo: string | undefined): string | null {
   if (!combo) return null;

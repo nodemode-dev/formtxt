@@ -1,0 +1,104 @@
+#!/bin/bash
+# Builds FormTxt for Android, from the repository root:
+#
+#   setup/build_android [VERSION]    ->  release-dist/formtxt-VERSION-android-arm64.apk
+#
+# The app is the same window and the same engine as the desktop app: Chaquopy runs the engine's Python inside the app on
+# 127.0.0.1, and an Android WebView shows the window. FormSlot (GPL-3.0) is built for aarch64-linux-android from its own
+# checkout and carried as its own program, lib/arm64-v8a/libformslot.so. VERSION defaults to the one in
+# src-tauri/tauri.conf.json.
+#
+# The caller provides: Java 17, the Android SDK (ANDROID_SDK_ROOT or ANDROID_HOME, with sdkmanager on PATH or under
+# cmdline-tools/latest/bin), Node 22 with npm, Python 3.13 as python3.13 (Chaquopy's build Python must match the app's),
+# Rust with the aarch64-linux-android target, and a FormSlot checkout (FORMSLOT_SRC, default ../formslot; cloned from
+# nodemode-dev/formslot when missing). The NDK is installed here unless NDK_HOME already names one.
+#
+# The APK is signed with the family's release key when FORMAI_ANDROID_KEYSTORE (a path), FORMAI_ANDROID_KEYSTORE_PASSWORD,
+# FORMAI_ANDROID_KEY_ALIAS and FORMAI_ANDROID_KEY_PASSWORD are set (FormPDF's FORMPDF_ANDROID_* names still work when a
+# FORMAI_ one is unset), and with Android's debug key otherwise. It installs on Android 14 (API 34) and newer.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+VERSION="${1:-$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')}"
+NDK_VERSION="28.2.13676358"
+API=34
+CHAQUOPY_PYTHON="3.13.16"
+STAGE="$ROOT/android/staged"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+FORMSLOT_SRC="${FORMSLOT_SRC:-$ROOT/../formslot}"
+
+say() { printf '== %s\n' "$*"; }
+fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+
+[ -n "$SDK" ] && [ -d "$SDK" ] || fail "set ANDROID_SDK_ROOT (or ANDROID_HOME) to the Android SDK"
+command -v python3.13 >/dev/null || fail "python3.13 is not on PATH; Chaquopy builds with the same Python version as the app"
+command -v npm >/dev/null || fail "npm is not on PATH"
+command -v cargo >/dev/null || fail "cargo is not on PATH"
+rustup target list --installed 2>/dev/null | grep -qx aarch64-linux-android || rustup target add aarch64-linux-android
+
+if [ -z "${NDK_HOME:-}" ]; then
+  manager="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+  [ -x "$manager" ] || fail "no sdkmanager to install the NDK with; set NDK_HOME to an NDK instead"
+  if [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+    (yes || true) | "$manager" --sdk_root="$SDK" --install "ndk;$NDK_VERSION" | grep -v '^\[' || true
+  fi
+  NDK_HOME="$SDK/ndk/$NDK_VERSION"
+  [ -d "$NDK_HOME/toolchains/llvm/prebuilt" ] || fail "NDK $NDK_VERSION did not install into $NDK_HOME (sdkmanager's lines above say why)"
+fi
+TOOLS="$(echo "$NDK_HOME"/toolchains/llvm/prebuilt/*/bin)"
+
+say "1 of 6: the window (frontend)"
+( cd frontend && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build )
+
+say "2 of 6: Android wheels that no index publishes"
+rm -rf "$STAGE/python" "$STAGE/site" "$STAGE/jniLibs"
+mkdir -p "$STAGE/wheels" "$STAGE/python" "$STAGE/jniLibs/arm64-v8a"
+[ -d "$STAGE/venv" ] || python3.13 -m venv "$STAGE/venv"
+"$STAGE/venv/bin/python" -m pip install -q --upgrade pip
+"$STAGE/venv/bin/python" -m pip install -q maturin==1.16.0
+PATH="$STAGE/venv/bin:$PATH" "$STAGE/venv/bin/python" setup/android_wheels.py --ndk "$NDK_HOME" --out "$STAGE/wheels"
+
+say "3 of 6: FormSlot (GPL-3.0, its own program)"
+if [ ! -f "$FORMSLOT_SRC/Cargo.toml" ]; then
+  [ -d "$STAGE/formslot" ] || git clone --depth 1 https://github.com/nodemode-dev/formslot "$STAGE/formslot"
+  FORMSLOT_SRC="$STAGE/formslot"
+fi
+FORMSLOT_VERSION="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$FORMSLOT_SRC/Cargo.toml" | head -1)"
+CC_aarch64_linux_android="$TOOLS/aarch64-linux-android$API-clang" \
+AR_aarch64_linux_android="$TOOLS/llvm-ar" \
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLS/aarch64-linux-android$API-clang" \
+CARGO_TARGET_DIR="$STAGE/formslot-target" \
+  cargo build --locked --release --manifest-path "$FORMSLOT_SRC/Cargo.toml" -p formslot-cli --target aarch64-linux-android
+cp "$STAGE/formslot-target/aarch64-linux-android/release/formslot-cli" "$STAGE/jniLibs/arm64-v8a/libformslot.so"
+
+say "4 of 6: the engine, the window, its fonts and WordNet, staged for Chaquopy"
+tar -C backend --exclude='__pycache__' --exclude='*.pyc' -cf - app formtxt_android.py | tar -C "$STAGE/python" -xf -
+RES="$STAGE/python/formtxt_res"
+mkdir -p "$RES/frontend_dist" "$RES/fonts" "$RES/wordnet"
+: > "$RES/__init__.py"
+tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$RES/frontend_dist" -xf -
+tar -C frontend/node_modules/@fontsource -cf - . | tar -C "$RES/fonts" -xf -
+tar -C frontend/node_modules/wordnet-db/dict -cf - . | tar -C "$RES/wordnet" -xf -
+
+say "5 of 6: the notices for what the APK carries"
+"$STAGE/venv/bin/python" -m pip install -q --target "$STAGE/site" --no-compile \
+  --platform android_24_arm64_v8a --platform android_23_arm64_v8a --platform android_21_arm64_v8a \
+  --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --only-binary=:all: \
+  --find-links "$STAGE/wheels" --extra-index-url https://chaquo.com/pypi-13.1 \
+  -r backend/requirements_android.txt
+"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --python "$CHAQUOPY_PYTHON" \
+  --formslot "$FORMSLOT_SRC" --formslot-version "$FORMSLOT_VERSION" --out "$RES/THIRD-PARTY-NOTICES.txt"
+cp LICENSE NOTICE.md "$RES/"
+
+say "6 of 6: the APK"
+export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+(
+  cd android
+  PATH="$STAGE/venv/bin:$PATH" ./gradlew --no-daemon -q -PformtxtVersion="$VERSION" assembleRelease
+)
+apk="android/app/build/outputs/apk/release/app-release.apk"
+[ -f "$apk" ] || fail "no APK was built"
+mkdir -p release-dist
+cp "$apk" "release-dist/formtxt-$VERSION-android-arm64.apk"
+say "release-dist/formtxt-$VERSION-android-arm64.apk ($(du -h "$apk" | cut -f1))"

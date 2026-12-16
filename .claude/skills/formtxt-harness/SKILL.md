@@ -31,6 +31,7 @@ FormTxt is the Form family's document editor. This skill is for changing its cod
 | Pages, ribbon, dialogs, styling, icons | Work in `frontend/`. Patch nodes with `ui/dom.ts`, reserve space before content arrives, take colours and z-index from tokens. Check with `npx tsc --noEmit` |
 | A route, a format, the MCP endpoint | Work in `backend/`. Keep routes behind `LocalGuard`; errors are plain sentences. Check with `python -B -m py_compile`, `python formtxt_engine.py --selfcheck` and `python -m pytest tests -q -p no:cacheprovider` |
 | Terminal dock, Claude Code, processes | Read `sub-skills/terminal-operator/SUB-SKILL.md` first |
+| Android, providers, the titlebar and menus, FormSlot | Read `sub-skills/android-providers-menus/SUB-SKILL.md` first |
 | Launcher, install, freeze, desktop | Work in `setup/` and change the `.bat` twin too; `bash -n` each shell script |
 | Skills, `.mcp.json`, `.cursor`, `.codex`, `.claude-plugin` | Edit `.claude/skills`, then `./formtxt agents sync`; `./formtxt agents check` and `./formtxt mcpb check` must pass (CI runs both) |
 
@@ -47,8 +48,9 @@ FormTxt is the Form family's document editor. This skill is for changing its cod
 
 ## Commits
 
-One author and committer, `nodemode-ai <mackin@nodemode.ai>`, subject `type(scope): plain sentence (x.y.z)`, no attribution trailers.
+One author and committer, `nodemode-ai` (mackin@nodemode.ai), subject `type(scope): plain sentence (x.y.z)`, no attribution trailers.
 
 ## Sub-skills
 
 - `sub-skills/terminal-operator/SUB-SKILL.md`: the terminal dock, PTYs, Claude Code tabs, Chat and the MCP endpoint's window-only rule.
+- `sub-skills/android-providers-menus/SUB-SKILL.md`: the Android shell and build, the provider setting and keys, the own titlebar and the macOS global menu.

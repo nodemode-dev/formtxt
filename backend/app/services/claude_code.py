@@ -14,7 +14,7 @@ from app.services import agent_lookup, agents, terminal
 
 log = logging.getLogger("formtxt.claude_code")
 KEEP_ENV = agent_lookup.KEEP_ENV
-OVERRIDES = {"claude": ("FORMTXT_CLAUDE_BIN",), "codex": ("FORMTXT_CODEX_BIN",), "cursor": ("FORMTXT_CURSOR_BIN",), "antigravity": ("FORMTXT_ANTIGRAVITY_BIN",), "grok": ("FORMTXT_GROK_BIN",)}
+OVERRIDES = {"claude": ("FORMTXT_CLAUDE_BIN",), "codex": ("FORMTXT_CODEX_BIN",), "cursor": ("FORMTXT_CURSOR_BIN",), "antigravity": ("FORMTXT_ANTIGRAVITY_BIN",), "grok": ("FORMTXT_GROK_BIN",), "opencode": ("FORMTXT_OPENCODE_BIN",), "ollama": ("FORMTXT_OLLAMA_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 OTHERWISE = ""

@@ -26,7 +26,7 @@ MANIFEST = os.path.join(ROOT, "agents", "manifest.json")
 MANIFEST_REL = "agents/manifest.json"
 MCP_ROUTER = os.path.join(ROOT, "backend", "app", "routers", "mcp.py")
 MCP_BRIDGE = os.path.join(ROOT, "setup", "mcp_stdio.py")
-DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity", "grok", "activity"]}
+DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude-code", "codex", "opencode", "grok-build", "cursor", "antigravity", "ollama", "termux", "activity"]}
 DOCK_DIR = os.path.join(ROOT, "frontend", "src", "dock")
 DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
@@ -509,11 +509,43 @@ def install_antigravity(home, dry, said):
             os.replace(part, cfg)
 
 
+def install_opencode(home, dry, said):
+    said.append("OpenCode:")
+    cfg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "opencode" / "opencode.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8") or "{}") if cfg.exists() else {}
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("mcp", {}), dict):
+        said.append(f"  {cfg} is not an OpenCode settings file FormTxt can read; left alone")
+        return
+    entry = {"type": "local", "command": [LAUNCH, *ARGS], "enabled": True}
+    have = data.get("mcp", {}).get(LAUNCHER)
+    if have == entry:
+        said.append(f"  MCP server {LAUNCHER} already in {cfg}")
+    elif have is not None and not (isinstance(have, dict) and (have.get("command") or [None])[1:] == ARGS):
+        said.append(f"  {cfg} has a server named {LAUNCHER} that FormTxt did not write; left alone")
+    else:
+        said.append(f"  MCP server {LAUNCHER} -> {cfg}")
+        if not dry:
+            backup(cfg, dry)
+            data.setdefault("$schema", "https://opencode.ai/config.json")
+            data.setdefault("mcp", {})[LAUNCHER] = entry
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+            part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            os.replace(part, cfg)
+    copy_skills(home / ".agents" / "skills", dry, said)
+
+
+CLIENTS = ["claude", "codex", "cursor", "antigravity", "opencode"]
+
+
 def install(clients, dry):
     home = Path(os.environ.get("HOME", str(Path.home())))
     said = []
-    for client in clients or ["claude", "codex", "cursor", "antigravity"]:
-        {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity}[client](home, dry, said)
+    for client in clients or CLIENTS:
+        {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "opencode": install_opencode}[client](home, dry, said)
     print(("Would do (dry run):\n" if dry else "") + "\n".join(said))
     if not dry:
         print("\nRestart the clients. The first command an agent runs asks you once, in the FormTxt window, to allow outside agents.")
@@ -526,8 +558,8 @@ def main():
     sync_parser = sub.add_parser("sync", help="mirror .claude/skills into .agents/skills and write agents/manifest.json")
     sync_parser.add_argument("--check", action="store_true", help="only check, as agents check does")
     sub.add_parser("check", help="check the mirror, the skills, the MCP configs and the manifest")
-    inst = sub.add_parser("install", help="register FormTxt's MCP server with Claude Code, Codex, Cursor and Antigravity for this user, and its skill with the first three")
-    inst.add_argument("clients", nargs="*", choices=["claude", "codex", "cursor", "antigravity"], help="which clients (default all four)")
+    inst = sub.add_parser("install", help="register FormTxt's MCP server with Claude Code, Codex, Cursor, Antigravity and OpenCode for this user, and its skill with all but Antigravity")
+    inst.add_argument("clients", nargs="*", choices=CLIENTS, help="which clients (default all five)")
     inst.add_argument("--dry-run", action="store_true", help="say what would change and change nothing")
     args = parser.parse_args()
     if args.action == "install":

@@ -1,7 +1,7 @@
 import '../../styles/prefs.css';
 import { commands } from '../../engine/registry';
 import { api } from '../../io/api';
-import { saveSettings as saveAi, loadStatus as loadAi, type AIStatus } from '../../editor/ext/ai/state';
+import { ADD_CUSTOM, listModels as fetchAiModels, saveSettings as saveAi, loadStatus as loadAi, type AIStatus } from '../../editor/ext/ai/state';
 import { networkPreference } from '../../editor/ext/collab/share';
 import { forgetName } from '../../editor/ext/collab/util';
 import { LANGUAGES } from '../../editor/ext/proofing/layout';
@@ -13,6 +13,7 @@ import { icon } from '../icons';
 import { shellCommands } from '../shell/cmd';
 import { toast } from '../toast';
 import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
+import { titlebarState, useDesktopTitlebar } from '../shell/caption-buttons';
 import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
 import { THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
 import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
@@ -52,8 +53,6 @@ const AUTOCORRECT_LABELS: Record<keyof AutoCorrectRules, string> = {
 const STYLE_CHOICES: ReadonlyArray<readonly [string, string]> = [['casual', 'Casual'], ['professional', 'Professional'], ['formal', 'Formal']];
 const MODE_CHOICES: ReadonlyArray<readonly [string, string]> = [['editing', 'Editing'], ['suggesting', 'Suggesting (track changes)'], ['viewing', 'Viewing (read only)']];
 const EFFORT_CHOICES: ReadonlyArray<readonly [string, string]> = [['fast', 'Fast'], ['balanced', 'Balanced'], ['thorough', 'Thorough']];
-const PROVIDER_CHOICES: ReadonlyArray<readonly [string, string]> = [['anthropic', 'Anthropic (Claude)'], ['openai', 'OpenAI-compatible (OpenAI, Ollama, LM Studio)']];
-const DEFAULT_MODEL: Record<string, string> = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-4o-mini' };
 
 interface EngineSettings { author?: string; agentsAllowed?: boolean; agentsBlocked?: boolean; stockImages?: boolean; linkPreviews?: boolean; pexelsKeySet?: boolean; pexelsLast4?: string; secretStore?: { store: string; backend: string } }
 interface CloudState { folder: string; user?: string; passwordSet?: boolean }
@@ -106,6 +105,7 @@ class PrefsDialog {
   private prefs: Prefs = loadPrefs();
   private engine: EngineSettings = {};
   private ai: AIStatus | null = null;
+  private readonly aiModelList = el<HTMLDataListElement>('<datalist id="ft-prefs-ai-models"></datalist>');
   private voiceKey = '';
   private resetArmed = false;
   private done: HTMLButtonElement | null = null;
@@ -117,6 +117,8 @@ class PrefsDialog {
   private readonly copyDir = el<HTMLButtonElement>('<button type="button" class="ft-btn">Copy path</button>');
   private readonly storeNote = nt('', true);
   private readonly menuEntryRow = toggleRow('Add to the applications menu (AppImage)', (v) => { void setDesktopEntry(v).catch(fail); });
+  private readonly titlebarRow = toggleRow('Use the desktop\'s titlebar', (v) => { void useDesktopTitlebar(v).then((s) => this.titlebarRow.set(s.desktop)).catch(fail); });
+  private readonly titlebarGroup = grp('Window', this.titlebarRow.el, nt('FormTxt draws its own titlebar, with the menus, the title and the window buttons in one row. With this on, the desktop draws the titlebar and FormTxt\'s menus sit in their own row under it.'));
   private readonly menuEntryGroup = grp('Applications menu', this.menuEntryRow.el, nt('FormTxt adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
   private readonly resetBtn = el<HTMLButtonElement>('<button type="button" class="ft-btn danger">Reset All Preferences...</button>');
   private readonly resetCancel = el<HTMLButtonElement>('<button type="button" class="ft-btn ft-prefs-invisible">Cancel</button>');
@@ -182,9 +184,12 @@ class PrefsDialog {
   private readonly shareName = textRow('Display name', { placeholder: 'Your name', onCommit: (v) => this.saveName(v) });
 
   private readonly aiOn = toggleRow('Turn on AI features', (v) => this.saveAi({ enabled: v }));
-  private readonly aiProvider = selectRow('Provider', PROVIDER_CHOICES, (v) => this.saveAi({ provider: v, model: DEFAULT_MODEL[v] ?? '' }));
+  private readonly aiProvider = selectRow('Provider', [], (v) => this.saveAi(v === ADD_CUSTOM ? { addCustom: true } : { provider: v }, false, true));
+  private readonly aiName = textRow('Name of your provider', { onCommit: (v) => this.saveAi({ name: v.trim() }) });
+  private readonly aiRemove = buttonRow('Your own provider', 'Remove this provider', () => this.saveAi({ removeProvider: this.ai?.provider ?? '' }, false, true));
   private readonly aiUrl = textRow('Address (empty for the provider default)', { type: 'url', onCommit: (v) => this.saveAi({ baseUrl: v.trim() }) });
   private readonly aiModel = textRow('Model', { onCommit: (v) => this.saveAi({ model: v.trim() }) });
+  private readonly aiModels = buttonRow('Models the provider offers', 'List models', () => this.listAiModels());
   private readonly aiEffort = selectRow('Default effort', EFFORT_CHOICES, (v) => this.saveAi({ effort: v }));
   private readonly aiKey = textRow('API key', { type: 'password', onCommit: (v) => { if (v.trim()) this.saveAi({ key: v.trim() }, true); } });
   private readonly aiKeyForget = buttonRow('Saved API key', 'Forget the key', () => this.saveAi({ clearKey: true }));
@@ -253,7 +258,10 @@ class PrefsDialog {
     this.add('Interface',
       grp('Theme', this.grid, nt('Theme and accent are shared with other NodeMode apps on this device.'), this.autoRow.el, cols(this.lightRow.el, this.darkRow.el), nt('Match System Appearance switches between the light and dark theme chosen here when the appearance of the computer changes; picking a theme by hand stays until the next change.'), this.accentRow.el, this.intensityRow.el, nt('Intensity sets how strongly the accent tints what it marks, such as selected rows and the Home banner; 100% is the design\'s.')),
       grp('Text and Scale', this.sizeRow.el, nt('Text size scales the interface text, not the text of your documents (use Zoom for that).'), this.scaleRow.el, this.scaleCustomRow.el, nt('Interface size makes the whole window larger or smaller: menus, ribbon, panels and the page together. A custom size can be 50 to 200%. View, Interface Size has the same steps.')),
-      grp('Motion', this.animRow.el));
+      grp('Motion', this.animRow.el),
+      this.titlebarGroup);
+    this.titlebarGroup.hidden = !titlebarState.setting;
+    this.titlebarRow.set(titlebarState.desktop);
     this.add('Display',
       grp('Document view', this.rulerRow.el, this.pagelessRow.el, this.multiRow.el, nt('These act on the open document. Ruler shows or hides the ruler above the page; side by side needs every page to be the same size.', true)),
       grp('Page guides', this.gridRow.el, this.gridStepRow.el, nt('Gridlines line up text, pictures and shapes over the page body. They are never printed. Kept for every document.')),
@@ -288,14 +296,15 @@ class PrefsDialog {
       grp('Your name', this.shareName.el, nt('Shown to other people next to your cursor and in the people list when you share a document. It is the same name as in General.')),
       grp('Other computers', net));
     this.add('AI',
-      grp('Provider', this.aiOn.el, this.aiProvider.el, this.aiUrl.el, this.aiModel.el, this.aiEffort.el),
+      grp('Provider', this.aiOn.el, this.aiProvider.el, this.aiName.el, this.aiRemove.el, this.aiUrl.el, this.aiModel.el, this.aiModels.el, this.aiEffort.el,
+        nt('Presets: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama and LM Studio. Add your own provider for any other OpenAI-compatible address. Ollama and LM Studio can be on another computer: change their address.')),
       grp('Key', this.aiKey.el, this.aiKeyForget.el, nt('The key is kept by the engine (in your system\'s password store where there is one) and is never shown again; only its last four characters appear.')),
       grp('Images', this.aiImgUrl.el, this.aiImgModel.el, this.aiImgKey.el, this.aiImgKeyForget.el),
       grp('Connection', this.aiTest.el, this.aiNote, nt('While AI is off, nothing is sent anywhere. When it is on, the text you ask about goes from this computer to the provider above.')));
     this.add('Privacy',
       grp('Online features', this.stockRow.el, this.previewRow.el, nt('Stock pictures contact Openverse and, with a key, Pexels, through the engine. Link previews fetch the title of a page you link to. Nothing else leaves this computer unless you turn on AI or cloud storage.')),
       grp('Pexels', this.pexelsRow.el, this.pexelsForget.el, this.privacyNote),
-      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, Cursor, Antigravity, Grok and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')));
+      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')));
 
     const wrap = el('<div class="ft-prefs"></div>');
     wrap.append(this.pages);
@@ -399,12 +408,23 @@ class PrefsDialog {
     }).catch((e) => { fail(e); this.syncEngine(); });
   }
 
-  private saveAi(patch: Record<string, unknown>, clearInputs = false): void {
+  private saveAi(patch: Record<string, unknown>, clearInputs = false, listModels = false): void {
     void saveAi(patch).then((st) => {
       this.ai = st;
       if (clearInputs) { this.aiKey.input.value = ''; this.aiImgKey.input.value = ''; }
       this.syncAi();
+      if (listModels) this.listAiModels(true);
     }).catch((e) => { fail(e); void this.refreshAi(); });
+  }
+
+  private listAiModels(quiet = false): void {
+    if (!quiet) setText(this.aiNote, 'Asking the provider for its models...');
+    void fetchAiModels().then((r) => {
+      if (r.provider !== this.ai?.provider) return;
+      const list = this.aiModelList;
+      list.replaceChildren(...r.models.map((m) => { const o = document.createElement('option'); o.value = m; return o; }));
+      if (!quiet || r.said) setText(this.aiNote, r.listed ? `${r.models.length} models. Type in the Model field to pick one.` : r.said);
+    }).catch((e: Error) => { if (!quiet) setText(this.aiNote, e.message); });
   }
 
   private testAi(): void {
@@ -607,7 +627,7 @@ class PrefsDialog {
     if (this.pexelsRow.input.placeholder !== hint) this.pexelsRow.input.placeholder = hint;
     this.pexelsForget.setEnabled(!!e.pexelsKeySet);
     const store = e.secretStore;
-    const where = store ? (store.store === 'system' ? 'Keys are kept in your system\'s password store.' : 'Keys are kept in a file on this computer that only you can read.') : '';
+    const where = store ? (store.store === 'system' ? 'Keys are kept in your system\'s password store.' : `Keys are kept encrypted in a file only you can read${store.backend.includes('Android Keystore') ? ', with its key in the Android Keystore' : ''}.`) : '';
     setText(this.privacyNote, where);
     setText(this.storeNote, where);
   }
@@ -616,13 +636,31 @@ class PrefsDialog {
     const s = this.ai;
     if (!s) return;
     this.aiOn.set(s.enabled);
+    const sel = this.aiProvider.select;
+    const want = [...s.providers.map((p) => `${p.id}\n${p.name}`), ADD_CUSTOM].join('\n\n');
+    if (sel.dataset.list !== want) {
+      sel.dataset.list = want;
+      sel.replaceChildren(...s.providers.map((p) => new Option(p.kind === 'custom' ? `${p.name} (your own)` : p.name, p.id)), new Option('Add your own provider...', ADD_CUSTOM));
+    }
     this.aiProvider.set(s.provider);
+    setHidden(this.aiName.el, s.kind !== 'custom');
+    setHidden(this.aiRemove.el, s.kind !== 'custom');
+    this.aiName.set(s.kind === 'custom' ? s.name : '');
     this.aiUrl.set(s.baseUrl);
-    if (this.aiUrl.input.placeholder !== s.defaultBaseUrl) this.aiUrl.input.placeholder = s.defaultBaseUrl;
+    const urlHint = s.defaultBaseUrl || 'https://example.com/v1';
+    if (this.aiUrl.input.placeholder !== urlHint) this.aiUrl.input.placeholder = urlHint;
     this.aiModel.set(s.model);
+    if (this.aiModel.input.getAttribute('list') !== 'ft-prefs-ai-models') {
+      this.aiModel.input.setAttribute('list', 'ft-prefs-ai-models');
+      this.aiModel.el.appendChild(this.aiModelList);
+    }
+    if (this.aiModelList.dataset.provider !== s.provider) {
+      this.aiModelList.dataset.provider = s.provider;
+      this.aiModelList.replaceChildren(...s.models.map((m) => { const o = document.createElement('option'); o.value = m; return o; }));
+    }
     this.aiEffort.set(s.effort);
     const st = s as AIStatus & { keyLast4?: string; imageKeyLast4?: string };
-    const keyHint = s.keySet ? (st.keyLast4 ? `Saved, ends in ${st.keyLast4}` : 'Saved') : s.provider === 'anthropic' ? 'Paste your Anthropic API key' : 'Optional for local servers';
+    const keyHint = s.keySet ? (st.keyLast4 ? `Saved, ends in ${st.keyLast4}` : 'Saved') : s.local ? 'Optional for a server on your own network' : `Paste your ${s.name} API key`;
     if (this.aiKey.input.placeholder !== keyHint) this.aiKey.input.placeholder = keyHint;
     this.aiKeyForget.setEnabled(s.keySet);
     this.aiImgUrl.set(s.imageBaseUrl);
@@ -630,7 +668,7 @@ class PrefsDialog {
     const imgHint = s.imageKeySet ? (st.imageKeyLast4 ? `Saved, ends in ${st.imageKeyLast4}` : 'Saved') : 'Uses the main key when empty';
     if (this.aiImgKey.input.placeholder !== imgHint) this.aiImgKey.input.placeholder = imgHint;
     this.aiImgKeyForget.setEnabled(s.imageKeySet);
-    for (const r of [this.aiProvider, this.aiUrl, this.aiModel, this.aiEffort, this.aiKey, this.aiImgUrl, this.aiImgModel, this.aiImgKey, this.aiTest]) r.setEnabled(true);
+    for (const r of [this.aiProvider, this.aiName, this.aiRemove, this.aiUrl, this.aiModel, this.aiModels, this.aiEffort, this.aiKey, this.aiImgUrl, this.aiImgModel, this.aiImgKey, this.aiTest]) r.setEnabled(true);
   }
 
   private showSection(name: string, scroll: ScrollBehavior | null = null): void {
