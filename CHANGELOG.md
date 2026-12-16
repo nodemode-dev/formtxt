@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.1 · 2026-12-16
+
+A small fix release.
+
+- The Android app builds again. It asked for a PDF reading library that needs a newer picture library than Android has, so the build could not finish; on Android it now uses the previous release of that library, which reads PDFs the same way. The desktop apps are unchanged.
+- The download of the Python runtime the Android app carries could be turned away by a busy server, which stopped the build. It now tries a second copy of the same file and checks that the file is exactly the expected one.
+- The browser demos show this version.
+
 ## 0.41.0 · 2026-12-15
 
 The Android suite release, shared with the rest of the Form family.
