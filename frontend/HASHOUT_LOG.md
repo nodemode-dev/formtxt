@@ -947,3 +947,9 @@ this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
 - kind: dependency
 - logged: v0.29.8 · 2026-10-25
 - Family rule from `FAMILY_DEV_PLAN.md` v0.4.x Phase 2b (formai_dev sidecar): every frontend installs with zero `npm audit` findings. Vite 8.3.0 carries a `launch-editor` with two command-injection advisories in the dev server (ledger FB-004); 8.3.5 clears them. Dev dependency only, nothing in the shipped bundle changed; the pin stays exact. Checked: `npm install` then `npm audit` reports 0 vulnerabilities; `npm run typecheck` passes; `vite build` succeeds into an outDir outside the repo; `vite` dev starts as v8.3.5 on localhost:5199 only (no Network address) and answers 200.
+
+### vite 8.3.8 · GHSA-p4f5-76q4-ffq7
+- refers-to: frontend/package.json :: devDependencies.vite, frontend/package-lock.json :: node_modules/vite
+- kind: dependency
+- logged: after v0.41.1, no release · 2026-12-16
+- GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, so `npm audit --audit-level=low` in CI failed with the pin at 8.3.5. FormTxt's dev server is never exposed (`server.host` is false) and Vite does not ship in the app, so no user was at risk; the move keeps the family rule above. The pin stays exact, now 8.3.8, the newest 8.3 release (the fix landed in 8.3.7), not 8.4.x, so the window stays on the minor it was built and checked with. The lock file is the output of `npm install --save-exact vite@8.3.8`; only Vite's own dependencies moved with it (rolldown 1.2.19 and its bindings, postcss, source-map-js, @oxc-project/types). Checked: `npm ci` on a clean `node_modules`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run typecheck` and `npm run build` all pass.
