@@ -10,6 +10,7 @@ Last updated: 2026-12-15 · v0.41.0, the Android suite: the family provider sett
 ## after v0.41.0 · the Android build after the first suite release (2026-12-16)
 
 - setup/android_wheels.py :: `TARGET_URLS`, `TARGET_SHA256`, `target`, `runtime` · the first suite release built every Android app at once, and Maven Central answered the shared download of Chaquopy's arm64-v8a runtime with 429 Too Many Requests in several apps' builds. `target()` now tries Maven Central and then Google's mirror of it, which serves the same file, and accepts the zip only when its SHA-256 matches the pin for CHAQUOPY_PYTHON 3.13.16-0, so a second source cannot bring in a different runtime. Removed: `TARGET_URL`.
+- requirements_android.txt :: `pdfplumber` · pdfplumber 0.11.10 requires Pillow 12.2.0 or newer, and Chaquopy's index has only Pillow 11.0.0 for Android, so pip could not resolve the set and the APK was not built. Android pins pdfplumber 0.11.9 (Pillow 9.1 or newer, pdfminer.six 20251230), as FormPDF's Android set does; the desktop keeps 0.11.10. The engine's PDF import uses only `pdfplumber.open`, the page objects and `utils.cluster_objects`, which 0.11.9 has.
 
 ## after v0.40.0 · the Android suite: providers, the dock's programs, Android, FormSlot (2026-12-15)
 
