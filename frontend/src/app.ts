@@ -8,7 +8,7 @@ import { delayedIndicator, mountOnce, q, revealApp, setHidden } from './ui/dom';
 import { Home } from './ui/home';
 import { icon } from './ui/icons';
 import { mountShell, type Shell } from './shell';
-import { applyPrefs, openPreferences, registerPrefsCommands } from './ui/prefs/dialog';
+import { applyPrefs, onDockTourAgain, openPreferences, registerPrefsCommands } from './ui/prefs/dialog';
 import { DEFAULT_THEME, isLightTheme, readChoice, setTheme as setThemeId } from './ui/themes';
 import { DocEditor } from './editor/editor';
 import { registerEditorCommands } from './editor/register';
@@ -19,7 +19,8 @@ import { connectBridge } from './automation/bridge';
 import { noteEdit, takeEditor } from './automation/actor';
 import { CommandPalette } from './ui/palette';
 import { Dock } from './dock/dock';
-import { formtxtDock } from './dock-adapter';
+import { DOCK_KEY, dockTourStore, formtxtDock } from './dock-adapter';
+import { DockTour } from './dock-tour';
 import { ownTabs } from './dock-tabs';
 import { importInbox, startAndroid } from './android';
 import { cmdStateChanged, setCmdState } from './ui/shell/cmd';
@@ -279,7 +280,14 @@ export async function startApp(): Promise<void> {
     description: 'List the documents in your library, newest first.',
     run: async () => (await api.get<{ documents: DocSummary[] }>('/documents')).documents,
   });
-  const dock = new Dock(formtxtDock(() => openPreferences('Privacy'), ownTabs((id) => { void commands.run(id); })));
+  const dock = new Dock(formtxtDock(() => openPreferences('Privacy'), ownTabs((id) => { void commands.run(id); }), () => !document.querySelector('.ft-dialog-scrim:not([hidden]), .ft-scrim:not([hidden]), .ft-prefs-scrim:not([hidden])') && dockTour.first()));
+  const dockTour: DockTour = new DockTour(DOCK_KEY, dockTourStore);
+  onDockTourAgain(async () => {
+    await dockTour.set(false);
+    if (!dock.isOpen()) return false;
+    window.setTimeout(() => { void dock.guide(); });
+    return true;
+  });
   shortcuts.dockKeeps = (e) => dock.keeps(e);
   commands.register({ id: 'view.terminal', label: 'Terminal', group: 'View', description: 'Show or hide the terminal dock, at the bottom of the window or in a column at its right. Shells and Claude Code keep running while it is hidden.', keys: ['Ctrl+J'], run: () => { dock.toggle(); return dock.isOpen(); } });
   commands.register({ id: 'view.newTerminal', label: 'New Terminal', group: 'View', description: 'Open a new shell tab in the terminal dock.', run: async () => { await dock.newTerminal(); return true; } });

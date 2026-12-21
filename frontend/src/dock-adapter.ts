@@ -97,10 +97,18 @@ export type DockExtra = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 const ALL_AGENTS = 'Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.';
 const DESKTOP_TABS: Array<'chat' | 'shell' | 'claude' | 'codex' | 'cursor' | DockExtra> = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
 
-export function formtxtDock(openSettings: () => void, own: () => DockAppTab[] = () => []): DockAdapter<DockExtra> {
+export const DOCK_KEY = 'formtxt.dock';
+export const dockTourStore = {
+  load: async (): Promise<boolean> => (await api.get<{ dockTourSeen?: unknown }>('/settings')).dockTourSeen === true,
+  save: async (seen: boolean): Promise<void> => { await api.post('/settings', { dockTourSeen: seen }); },
+};
+
+export function formtxtDock(openSettings: () => void, own: () => DockAppTab[] = () => [], firstRun: () => boolean = () => false): DockAdapter<DockExtra> {
   return {
+    firstRun,
     words: { app: 'FormTxt', noun: 'document', lead: LEAD, example: 'rewrite this paragraph in plain words', start: './formtxt' },
     strings: {
+      tourClose: 'Skip',
       consentChanged: 'The Allow outside agents setting was changed outside {app}, so {app} asks again.',
       grok: 'Grok Build',
       tourInstalledBody: `Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. ${ALL_AGENTS}`,
@@ -108,7 +116,7 @@ export function formtxtDock(openSettings: () => void, own: () => DockAppTab[] = 
     },
     placement: {
       mode: 'own',
-      storage: { key: 'formtxt.dock', legacy: jsonLegacy(['formtxt.terminal'], true) },
+      storage: { key: DOCK_KEY, legacy: jsonLegacy(['formtxt.terminal'], true) },
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     isDockChord,

@@ -37,6 +37,13 @@ export class PrefsShell {
     this.scrim.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+      if (e.key !== 'Tab') return;
+      const stops = Array.from(this.frame.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')).filter((n) => n.tabIndex >= 0 && !(n as HTMLButtonElement).disabled && n.getClientRects().length > 0);
+      const first = stops[0], last = stops[stops.length - 1];
+      if (!first || !last) return;
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === this.frame)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
     });
     this.bindMove();
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.scrim);
