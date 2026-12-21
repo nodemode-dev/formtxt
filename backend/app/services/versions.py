@@ -436,8 +436,9 @@ def _cloud_auth() -> tuple[str, str]:
 
 
 def cloud_status() -> dict:
-    user, password = _cloud_auth()
-    return {"folder": cloud_folder(), "user": user, "passwordSet": bool(password)}
+    raw = _cloud_user_file()
+    kept, _ = secrets.summary("cloud-password", lambda: str(raw.get("password", "")) or None, _cloud_legacy_clear)
+    return {"folder": cloud_folder(), "user": str(raw.get("user", "")), "passwordSet": kept}
 
 
 def _dav_request(method: str, url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20) -> tuple[int, bytes]:

@@ -92,7 +92,7 @@ def remove_tab_entry(folder: Path, token: str) -> None:
 def ollama_provider() -> dict:
     from app.services.ai import settings
 
-    return settings.find(settings.load()["providers"], "ollama") or {}
+    return settings.find(settings.look()["providers"], "ollama") or {}
 
 
 def _ollama_note(row: dict) -> dict:

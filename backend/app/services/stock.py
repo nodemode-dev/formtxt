@@ -95,13 +95,21 @@ def pexels_legacy_clear() -> None:
         config.write_settings({"pexelsKey": ""})
 
 
+def _pexels_old() -> str | None:
+    return str(config.read_settings().get("pexelsKey") or "") or None
+
+
 def _pexels_key() -> str:
-    return str(secrets.get("pexels", lambda: str(config.read_settings().get("pexelsKey") or "") or None, pexels_legacy_clear) or "").strip()
+    return str(secrets.get("pexels", _pexels_old, pexels_legacy_clear) or "").strip()
+
+
+def pexels_summary() -> tuple[bool, str]:
+    return secrets.summary("pexels", _pexels_old, pexels_legacy_clear)
 
 
 def sources() -> list[dict]:
     return [{"id": "openverse", "name": "Openverse", "ready": True, "note": "Openly licensed pictures (Creative Commons and public domain) from WordPress's Openverse."},
-            {"id": "pexels", "name": "Pexels", "ready": bool(_pexels_key()), "note": "Free photos from Pexels; needs a free API key from pexels.com/api, added in Preferences."}]
+            {"id": "pexels", "name": "Pexels", "ready": pexels_summary()[0], "note": "Free photos from Pexels; needs a free API key from pexels.com/api, added in Preferences."}]
 
 
 def search(source: str, q: str, page: int = 1, per: int = 24) -> dict:
