@@ -21,6 +21,7 @@ import { getPrefs, onChange as onProofPrefs } from './editor/ext/proofing/state'
 import { languageAtSelection, languageLabel } from './editor/ext/proofing/layout';
 import { accessibilityIssues } from './editor/ext/proofing/access';
 import { currentMode } from './editor/ext/review/track';
+import { installSelectLists } from './ui/select-list';
 import { loadSystemFonts, systemFonts } from './ui/system-fonts';
 import { allComments, onChange as onReview } from './editor/ext/review/core';
 
@@ -140,10 +141,11 @@ export function mountShell(d: ShellDeps): Shell {
     },
     qatHost: () => titlebar.qatHost,
   });
-  new KeyTips(ribbon.tipHost(), () => !document.querySelector('.ft-dialog-scrim:not([hidden]), .ft-scrim:not([hidden])') && !document.activeElement?.closest('input, textarea, select, .ft-dock, .ft-consent, .ft-tour'));
+  const tips = new KeyTips(ribbon.tipHost(), () => !document.documentElement.classList.contains('ft-home-open') && !document.querySelector('.ft-dialog-scrim:not([hidden]), .ft-scrim:not([hidden])') && !document.activeElement?.closest('input, textarea, select, .ft-dock, .ft-consent, .ft-tour'));
 
   const menus = wordMenus(d.recent);
-  new MenuBar(titlebar.menubar, shellCommands, menus);
+  new MenuBar(titlebar.menubar, shellCommands, menus, () => tips.takes);
+  installSelectLists();
   let native: NativeMenus | null = null;
   if (wantsNativeMenus()) {
     native = new NativeMenus(shellCommands, () => menus);

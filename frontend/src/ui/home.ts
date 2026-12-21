@@ -140,10 +140,10 @@ ${act('closedoc', 'closeDoc', 'Close')}</div>
 <div class="ft-home-nav-foot">
 <button class="ft-home-nav-item ft-home-back ft-for-home" type="button" data-a="back" hidden>${icon('chevronLeft', 16)}<span>Back to document</span></button>
 <button class="ft-home-nav-item ft-for-home" type="button" data-a="local" title="Your documents stay on this computer">${icon('cloudOff', 16)}<span>Local only</span></button>
-<button class="ft-home-nav-item ft-for-home" type="button" data-a="prefs">${icon('settings', 16)}<span>Preferences</span></button>
+<button class="ft-home-nav-item ft-for-home" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
 ${nav('account', 'user', 'Account', '', 'ft-for-bs')}${act('options', 'options', 'Options', 'ft-for-bs')}
 </div></nav>
-<div class="ft-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+<div class="ft-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232" title="Drag to resize, double-click to reset"></div>
 <button class="ft-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
 <button class="ft-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
 <div class="ft-home-main">
@@ -158,8 +158,8 @@ ${nav('account', 'user', 'Account', '', 'ft-for-bs')}${act('options', 'options',
 <div class="ft-home-formats">${FORMATS.map((f) => `<span class="ft-home-format">${f}</span>`).join('')}</div></div>
 <div class="ft-home-hero-actions"><button class="ft-home-action is-primary" type="button" data-a="blank">${icon('plus', 16)}<span class="ft-home-label">New document</span></button><button class="ft-home-action" type="button" data-a="choose">${icon('upload', 16)}<span class="ft-home-label">Choose files</span></button><button class="ft-home-action" type="button" data-a="paste">${icon('fileText', 16)}<span class="ft-home-label">Paste text</span></button><button class="ft-home-action is-ghost" type="button" data-cmd="agent.claudeCode">${icon('agent', 16)}<span class="ft-home-label">Use your agent</span></button></div>
 </div>
-<section class="ft-home-section" data-section="demos"><div class="ft-home-section-head"><h2 class="ft-home-section-title">Demos</h2><span class="ft-home-section-note">Each opens as a new document in your library. Nothing of yours is changed.</span></div><div class="ft-card-grid ft-demo-grid">${DEMOS.map((d) => `<button class="ft-card ft-demo-card" type="button" data-cmd="${demoCommand(d)}"><span class="ft-card-preview"><img src="${demoCover(d)}" alt="" width="640" height="360" decoding="async" draggable="false"></span><span class="ft-card-body"><span class="ft-card-name">${d.title}</span><span class="ft-card-meta">${d.blurb}</span></span></button>`).join('')}</div></section>
 <section class="ft-home-section"><div class="ft-home-section-head"><h2 class="ft-home-section-title">Recent documents</h2><button class="ft-btn ghost sm" type="button" data-v="recent">See all</button></div><div class="ft-card-grid ft-recent-grid">${SKELETON}</div><div class="ft-card-grid ft-recent-empty" hidden><button class="ft-card is-empty" type="button" tabindex="-1" data-a="blank"><span class="ft-card-preview is-blank">${icon('document', 28)}</span><span class="ft-card-body"><span class="ft-card-name">No documents yet</span><span class="ft-card-meta">Start blank, from a template or from a file</span></span></button></div></section>
+<section class="ft-home-section" data-section="demos"><div class="ft-home-section-head"><h2 class="ft-home-section-title">Demos</h2><span class="ft-home-section-note">Each opens as a new document in your library. Nothing of yours is changed.</span></div><div class="ft-card-grid ft-demo-grid">${DEMOS.map((d) => `<button class="ft-card ft-demo-card" type="button" data-cmd="${demoCommand(d)}"><span class="ft-card-preview"><img src="${demoCover(d)}" alt="" width="640" height="360" decoding="async" draggable="false"></span><span class="ft-card-body"><span class="ft-card-name">${d.title}</span><span class="ft-card-meta">${d.blurb}</span></span></button>`).join('')}</div></section>
 <section class="ft-home-section"><div class="ft-home-section-head"><h2 class="ft-home-section-title">New document</h2><button class="ft-btn ghost sm" type="button" data-v="new">More sizes</button></div><div class="ft-home-sizes">${tiles}</div></section>
 <section class="ft-home-section"><div class="ft-home-section-head"><h2 class="ft-home-section-title">Templates</h2><div class="ft-home-filters ft-cats"></div><label class="ft-search">${icon('search', 14)}<input type="search" placeholder="Search templates" class="ft-tpl-search"></label></div><div class="ft-card-grid ft-tpl-grid"></div></section>
 </div>
@@ -218,8 +218,25 @@ ${backstageMarkup()}
       if (w) root.style.setProperty('--ft-home-nav-w', w.trim());
       if (localStorage.getItem('formtxt.homeNavHidden') === '1') root.classList.add('is-nav-hidden');
     } catch { void 0; }
-    root.querySelector('.ft-home-nav-hide')?.addEventListener('click', () => hide(true));
-    root.querySelector('.ft-home-nav-show')?.addEventListener('click', () => hide(false));
+    const hideBtn = root.querySelector<HTMLElement>('.ft-home-nav-hide'), showBtn = root.querySelector<HTMLElement>('.ft-home-nav-show');
+    hideBtn?.addEventListener('click', () => { hide(true); showBtn?.focus({ preventScroll: true }); });
+    showBtn?.addEventListener('click', () => { hide(false); hideBtn?.focus({ preventScroll: true }); });
+    const width = (): number => parseFloat(root.style.getPropertyValue('--ft-home-nav-w')) || 232;
+    const size = (w: number): void => {
+      const to = Math.round(Math.max(180, Math.min(420, w)));
+      root.style.setProperty('--ft-home-nav-w', `${to}px`);
+      bar.setAttribute('aria-valuenow', String(to));
+    };
+    bar.setAttribute('aria-valuenow', String(width()));
+    bar.addEventListener('dblclick', () => { size(232); save(); });
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      const to = e.key === 'ArrowRight' ? width() + step : e.key === 'ArrowLeft' ? width() - step : e.key === 'Home' ? 180 : e.key === 'End' ? 420 : e.key === 'Enter' ? 232 : NaN;
+      if (Number.isNaN(to)) return;
+      e.preventDefault();
+      size(to);
+      save();
+    });
     bar.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const x0 = e.clientX;
@@ -229,7 +246,7 @@ ${backstageMarkup()}
         const raw = start + ev.clientX - x0;
         const collapse = raw < 120;
         if (root.classList.contains('is-nav-hidden') !== collapse) setClass(root, 'is-nav-hidden', collapse);
-        if (!collapse) root.style.setProperty('--ft-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
+        if (!collapse) size(raw); else size(start);
       };
       const up = (): void => {
         bar.classList.remove('is-dragging');
