@@ -119,6 +119,20 @@ def skill_list():
     return found
 
 
+def launch():
+    with open(os.path.join(ROOT, "src-tauri", "tauri.conf.json"), encoding="utf-8") as f:
+        bundled = json.load(f)["bundle"]["externalBin"]
+    engine = next((os.path.basename(b) for b in bundled if b.endswith("-engine")), None)
+    with open(os.path.join(ROOT, "backend", "engine_start.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    words = next((ast.literal_eval(n.value)[0] for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "MCP_WORDS" for t in n.targets)), None)
+    with open(os.path.join(ROOT, "backend", "formtxt_engine.py"), encoding="utf-8") as f:
+        taken = "engine_start.prepare()" in f.read()
+    if not engine or not words or not taken:
+        raise ValueError("the packaged engine or its MCP words were not found")
+    return {"binary": engine, "args": words}
+
+
 def build_manifest():
     tools = engine_tools()
     names = [t["name"] for t in tools]
@@ -135,6 +149,7 @@ def build_manifest():
             "read_only": read_only,
             "approval_gated": [n for n in names if n not in read_only],
             "transports": transports,
+            "launch": launch(),
         },
         "skills": skill_list(),
         "dock": DOCK,
