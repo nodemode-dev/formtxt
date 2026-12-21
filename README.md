@@ -97,7 +97,7 @@ Version 0.41.1 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the des
   </tr>
 </table>
 
-**Themes:** 26 dark and light themes for the window, among them FORM-DARK and AMOLED Black, which is true black for OLED screens; a new install starts in FORM-DARK with FormTxt's blue accent, and text on the accent turns black or white so it stays readable. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting; Preferences, Accessibility still offers High Contrast. Dark Page on the View tab darkens the page itself. **Interface size** (Preferences, Interface, or View > Interface Size) makes the whole window larger or smaller, from 50 to 200%.
+**Themes:** the Form family's 26 dark and light themes for the window, then 13 more looks, among them FORM-DARK and AMOLED Black, which is true black for OLED screens; a new install starts in FORM-DARK with FormTxt's blue accent, and text on the accent turns black or white so it stays readable. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting; Preferences, Accessibility still offers High Contrast. Dark Page on the View tab darkens the page itself. **Interface size** (Preferences, Interface, or View > Interface Size) makes the whole window larger or smaller, from 50 to 200%.
 
 ## Built for agents
 

@@ -1,6 +1,6 @@
 # Manual: Keyboard Shortcuts
 
-Tools > Keyboard shortcuts (Ctrl /) lists every key and lets you change them (also Preferences, Keyboard). Keys follow common word-processor and Google Docs habits. On a Mac, Ctrl is Cmd. Press Alt to show key tips on the ribbon.
+Tools > Keyboard shortcuts (Ctrl /) lists every key and lets you change them (also Preferences, Keyboard). Keys follow common word-processor and Google Docs habits. On a Mac, Ctrl is Cmd. Press Alt or F10 to show key tips on the ribbon; on Home, where there is no ribbon, they go to the menus. Alt with a menu's first letter opens that menu (Alt F for File); the arrows, Home, End and typed letters move in it, and Esc goes back to where you were. On the line beside Home's side panel, the arrow keys change its width and Enter puts it back.
 
 ## Everywhere
 
