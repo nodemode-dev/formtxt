@@ -2,6 +2,9 @@ import json
 import os
 import sys
 
+import engine_mcp
+import engine_start
+
 if sys.stdin is None:
     sys.stdin = open(os.devnull, encoding="utf-8")
 if sys.stdout is None:
@@ -102,6 +105,30 @@ def pick_port(data) -> int:
     return port
 
 
+def app_env() -> None:
+    bundled = os.path.join(resource_dir(), "frontend_dist")
+    if os.path.isdir(bundled):
+        os.environ.setdefault("FORMTXT_DIST", bundled)
+        os.environ.setdefault("FORMTXT_DESKTOP", "1")
+
+
+def mcp() -> int:
+    app_env()
+    from app.core import startup
+
+    bridge = engine_mcp.load_bridge()
+
+    def url() -> str:
+        return bridge.URL if bridge.find_engine() or bridge.answering() else ""
+
+    def route():
+        from app.routers import mcp
+
+        return mcp.router
+
+    return engine_mcp.serve("FormTxt", route, startup, url=url, headers=bridge.agent_headers)
+
+
 def serve() -> int:
     import logging
     from pathlib import Path
@@ -115,6 +142,7 @@ def serve() -> int:
         print(f"formtxt cannot use its data folder: {err}", file=sys.stderr)
         return 5
     startup.keep_errors(logs)
+    starting = engine_start.watch_start("formtxt")
     log = logging.getLogger("formtxt")
     shell = started_by()
     if not shell and startup.alone():
@@ -132,10 +160,7 @@ def serve() -> int:
         print(err, file=sys.stderr)
         return 2
     watch_shell(data, shell)
-    bundled = os.path.join(resource_dir(), "frontend_dist")
-    if os.path.isdir(bundled):
-        os.environ.setdefault("FORMTXT_DIST", bundled)
-        os.environ.setdefault("FORMTXT_DESKTOP", "1")
+    app_env()
     import uvicorn
 
     from app.main import app
@@ -160,6 +185,7 @@ def serve() -> int:
     signal.signal(signal.SIGTERM, leave)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info"))
     runtime.start_logging(data)
+    starting.set()
     try:
         server.run()
     finally:
@@ -168,8 +194,11 @@ def serve() -> int:
 
 
 def main() -> int:
+    asked = engine_start.prepare()
     if "--selfcheck" in sys.argv:
         return selfcheck()
+    if asked:
+        return mcp()
     try:
         return serve()
     except Exception:

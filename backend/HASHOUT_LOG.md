@@ -7,6 +7,12 @@ Last updated: 2026-12-16 · v0.41.1, the Android build: the Chaquopy runtime fro
 
 ---
 
+## v0.42.0 · the Windows start, and MCP without a window (2026-12-21)
+
+- engine_start.py (new, the family's file) :: `no_wmi`, `prepare`, `check`, `watch_start`; formtxt_engine.py :: `main`, `serve` · Python 3.12's `platform` module asks WMI for the machine with no time limit, and on a PC whose WMI never answers the engine hung before it served (FormWav 2.48.5 had the report). `prepare()` is the first call in `main()`, before any app import, and makes that question fail at once. `watch_start` logs the place the start stands at after 30 seconds.
+- setup/freeze_backend, freeze_backend.bat, desktop_dev; src-tauri/tauri.windows.conf.json (new) · on Windows the engine is a one-folder build (`--contents-directory formtxt-engine-files`): a one-file engine unpacked itself into %TEMP% at every start, and antivirus could hold it past the window's 90 seconds. The program stays the sidecar and its folder is a resource beside it. The self check runs in dist-engine, where the folder is beside the program. The bash freeze does the same, since Tauri now needs that folder in every Windows build. Linux and macOS packaging are unchanged.
+- engine_mcp.py (new, the family's file); formtxt_engine.py :: `mcp`, `app_env`; setup/mcp_stdio.py :: `answering`, `find_engine`; setup/agents.py :: `launch` · the packaged engine had no MCP entry. `run mcp`, `mcp` and `--mcp` now ask the running app, answer `initialize` and the lists in the engine's own process when none runs (no lock, nothing written to the data folder), and open the app for a tool call. `answering` checks that the program at the address says it is formtxt, so another program there never gets the agent key. agents/manifest.json names the program and its words under `mcp.launch`.
+
 ## after v0.41.0 · the Android build after the first suite release (2026-12-16)
 
 - setup/android_wheels.py :: `TARGET_URLS`, `TARGET_SHA256`, `target`, `runtime` · the first suite release built every Android app at once, and Maven Central answered the shared download of Chaquopy's arm64-v8a runtime with 429 Too Many Requests in several apps' builds. `target()` now tries Maven Central and then Google's mirror of it, which serves the same file, and accepts the zip only when its SHA-256 matches the pin for CHAQUOPY_PYTHON 3.13.16-0, so a second source cannot bring in a different runtime. Removed: `TARGET_URL`.
