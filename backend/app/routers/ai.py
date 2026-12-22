@@ -26,7 +26,7 @@ async def _run(fn, *args):
 
 @router.get("/ai/status")
 def status() -> dict:
-    return settings.public(settings.load())
+    return settings.public(settings.look())
 
 
 class SettingsBody(BaseModel):

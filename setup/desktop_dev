@@ -9,6 +9,7 @@ else
   if [ "$(ft_os)" = windows ]; then ext=".exe"; fi
   bin="src-tauri/binaries/formtxt-engine-${FORMTXT_TARGET:-$(rustc -vV | awk '/^host:/ {print $2}')}$ext"
   [ -e "$bin" ] || : > "$bin"
+  if [ "$(ft_os)" = windows ]; then mkdir -p src-tauri/binaries/formtxt-engine-files; fi
 fi
 setup/boot_all &
 sides=$!

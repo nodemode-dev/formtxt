@@ -1,4 +1,4 @@
-import { el, q, setClass, setDisabled, setText } from '../dom';
+import { el, isMac, q, setClass, setDisabled, setText } from '../dom';
 import { icon } from '../icons';
 import type { Commands } from './cmd';
 import type { MenuDef, MenuItem, ParamItem, SubMenu } from './types';
@@ -187,7 +187,7 @@ export class MenuBar {
   private readonly menus: Array<{ btn: HTMLButtonElement; menu: PopupMenu; def: MenuDef }> = [];
   private openIndex = -1;
 
-  constructor(host: HTMLElement, commands: Commands, defs: MenuDef[]) {
+  constructor(host: HTMLElement, commands: Commands, defs: MenuDef[], private readonly tipsTake: () => boolean = () => false) {
     defs.forEach((def, i) => {
       const btn = el<HTMLButtonElement>('<button class="ft-mb-btn" type="button" aria-haspopup="menu"></button>');
       btn.textContent = def.label;
@@ -208,12 +208,95 @@ export class MenuBar {
     window.addEventListener('blur', () => this.close());
     window.addEventListener('resize', () => this.close());
     document.addEventListener('keydown', (e) => this.onKey(e), true);
+    document.addEventListener('keyup', (e) => this.altUp(e), true);
+    document.addEventListener('pointerdown', () => { this.altLone = false; }, true);
+    window.addEventListener('blur', () => { this.altLone = false; setClass(document.documentElement, 'is-menu-mnemonics', false); });
   }
 
   get isOpen(): boolean { return this.openIndex >= 0; }
 
+  private altLone = false;
+  private barBack: HTMLElement | null = null;
+  private typed = '';
+  private typedAt = 0;
+
+  private free(): boolean {
+    return !isMac && !document.querySelector('.ft-dialog-scrim:not([hidden]), .ft-scrim:not([hidden]), .ft-prefs-scrim:not([hidden])') && !document.activeElement?.closest('.ft-dock, .ft-consent, .ft-tour');
+  }
+
+  private altUp(e: KeyboardEvent): void {
+    if (e.key !== 'Alt') return;
+    setClass(document.documentElement, 'is-menu-mnemonics', false);
+    if (!this.altLone) return;
+    this.altLone = false;
+    if (this.openIndex >= 0 || !this.free() || this.tipsTake()) return;
+    e.preventDefault();
+    this.keepBack();
+    this.menus[0]?.btn.focus();
+  }
+
+  private keepBack(): void {
+    const from = document.activeElement;
+    if (from instanceof HTMLElement && !this.menus.some((m) => m.btn === from)) this.barBack = from;
+  }
+
+  private openKeyed(i: number): void {
+    this.keepBack();
+    this.open(i);
+    this.returnTo = this.barBack;
+    this.menus[i].menu.focusFirst();
+  }
+
+  private barKey(e: KeyboardEvent): void {
+    if (e.key === 'Alt') {
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey && this.free()) { this.altLone = true; setClass(document.documentElement, 'is-menu-mnemonics', true); }
+      return;
+    }
+    this.altLone = false;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || !this.free()) return;
+    const stop = (): void => { e.preventDefault(); e.stopPropagation(); };
+    const n = this.menus.length, at = this.menus.findIndex((m) => m.btn === document.activeElement);
+    const named = (letter: string): number => this.menus.findIndex((m) => (m.btn.textContent ?? '').trim().charAt(0).toLowerCase() === letter);
+    if (at >= 0 && !e.altKey) {
+      const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : NaN;
+      if (!Number.isNaN(to)) { stop(); this.menus[(to + n) % n].btn.focus(); return; }
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { stop(); this.openKeyed(at); return; }
+      if (e.key === 'Escape') {
+        stop();
+        const back = this.barBack;
+        this.barBack = null;
+        if (back?.isConnected && back !== document.body) back.focus(); else this.menus[at].btn.blur();
+        return;
+      }
+      const hit = e.key.length === 1 ? named(e.key.toLowerCase()) : -1;
+      if (hit >= 0) { stop(); this.openKeyed(hit); return; }
+    }
+    if (e.key === 'F10' && !e.altKey && !this.tipsTake()) { stop(); this.openKeyed(0); return; }
+    if (!e.altKey || !/^Key[A-Z]$/.test(e.code)) return;
+    const hit = named(e.code.slice(3).toLowerCase());
+    if (hit >= 0) { stop(); this.openKeyed(hit); }
+  }
+
+  private menuKey(e: KeyboardEvent): boolean {
+    const row = document.activeElement as HTMLElement | null, card = row?.closest<HTMLElement>('.ft-popm') ?? this.menus[this.openIndex].menu.panel;
+    const rows = Array.from(card.querySelectorAll<HTMLButtonElement>('.ft-pm-item:not(:disabled)')), at = rows.findIndex((r) => r === row);
+    if (e.key === 'Home') { rows[0]?.focus(); return true; }
+    if (e.key === 'End') { rows[rows.length - 1]?.focus(); return true; }
+    if (e.key === 'Tab') { const back = this.returnTo; this.close(); if (back?.isConnected) back.focus(); return true; }
+    if (e.key.length !== 1 || !/\S/.test(e.key) || e.shiftKey) return false;
+    const now = performance.now(), word = now - this.typedAt < 700 ? this.typed + e.key.toLowerCase() : e.key.toLowerCase();
+    this.typed = word;
+    this.typedAt = now;
+    const from = word.length === 1 ? at + 1 : Math.max(0, at);
+    for (let k = 0; k < rows.length; k++) {
+      const r = rows[(from + k) % rows.length];
+      if ((r.querySelector('.ft-pm-label')?.textContent ?? '').trim().toLowerCase().startsWith(word)) { r.focus(); break; }
+    }
+    return true;
+  }
+
   private onKey(e: KeyboardEvent): void {
-    if (this.openIndex < 0) return;
+    if (this.openIndex < 0) { this.barKey(e); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) this.close();
       return;
@@ -222,6 +305,7 @@ export class MenuBar {
     const t = e.target as HTMLElement;
     const inside = m.menu.contains(t);
     const swallow = (): void => { e.preventDefault(); e.stopPropagation(); };
+    if (this.menuKey(e)) { swallow(); return; }
     if (e.key === 'Escape') {
       swallow();
       const back = this.returnTo;
@@ -254,7 +338,7 @@ export class MenuBar {
 
   open(i: number): void {
     const was = document.activeElement as HTMLElement | null;
-    if (this.openIndex < 0 && was && !was.closest('.ft-popm')) this.returnTo = was;
+    if (this.openIndex < 0 && was && !was.closest('.ft-popm, .ft-menubar')) this.returnTo = was;
     this.close();
     const m = this.menus[i];
     m.menu.setItems(itemsOf(m.def));

@@ -2,7 +2,7 @@
 
 FormTxt is the word processor of the Form family: real pages or pageless, a full ribbon with menus, `.docx` and `.odt` round trips, review with comments and tracked changes, references, charts, diagrams and equations, all local-first with no account. A vanilla TypeScript and Vite window edits the document with ProseMirror and its own page layout. A Python and FastAPI engine on 127.0.0.1:8210 keeps the library of `.ftxt` files in a folder on the computer and owns file exchange, PDF, proofing, versions, sharing and the AI features. Every editor action is a command in one registry that the window, the terminal (`./formtxt cli`) and MCP agents share.
 
-**Current version:** v0.41.1 · **Stack:** TypeScript and Vite with ProseMirror, Python 3.12 and FastAPI (reportlab, python-docx, pypdf), Tauri 2 · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from source)
+**Current version:** v0.42.0 · **Stack:** TypeScript and Vite with ProseMirror, Python 3.12 and FastAPI (reportlab, python-docx, pypdf), Tauri 2 · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from source)
 
 ## Status at a glance
 

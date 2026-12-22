@@ -38,8 +38,8 @@ def base():
 def answering():
     try:
         with urllib.request.urlopen(base() + "/api/health", timeout=2) as r:
-            return r.status == 200
-    except (urllib.error.URLError, OSError):
+            return r.status == 200 and json.loads(r.read().decode("utf-8")).get("app") == "formtxt"
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
         return False
 
 
@@ -73,9 +73,11 @@ def find_engine():
         return False
     if not 0 < port < 65536:
         return False
-    found = URL = f"http://127.0.0.1:{port}/mcp"
+    before, found = found, f"http://127.0.0.1:{port}/mcp"
+    URL = found
     if answering():
-        print(f"[formtxt mcp] using the running engine at {URL}", file=sys.stderr, flush=True)
+        if found != before:
+            print(f"[formtxt mcp] using the running engine at {URL}", file=sys.stderr, flush=True)
         return True
     URL = DEFAULT_URL
     return False

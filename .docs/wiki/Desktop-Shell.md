@@ -7,6 +7,7 @@ The desktop app is a Tauri 2 shell (`src-tauri/`) around the engine frozen with 
 | Path | What lives there |
 |---|---|
 | `src-tauri/tauri.conf.json`, `src-tauri/tauri.macos.conf.json` | Identifier `ai.nodemode.formtxt`, version site, `externalBin` (the frozen formtxt-engine, written into src-tauri/binaries by the freeze), bundles; macOS overrides |
+| `src-tauri/tauri.windows.conf.json` | Windows: the engine's folder `formtxt-engine-files`, placed beside the app, so the engine unpacks nothing at a start |
 | `src-tauri/src/main.rs` | Start: the sidecar, the key handed only to the engine's own origin, the commands below, window state |
 | `src-tauri/src/engine_start.rs`, `win_job.rs`, `packaged.rs` | Waiting for the engine (90 s at most), its last log lines on failure, a Windows job object so the engine ends with the app, packaged paths |
 | `src-tauri/src/titlebar.rs`, `traffic_lights.rs`, `window_state.rs` | Linux's choice of titlebar (a titlebar.json file in the app's config folder), the macOS title, the window's saved size |

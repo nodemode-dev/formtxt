@@ -77,6 +77,8 @@ export class KeyTips {
 
   get showing(): boolean { return !!this.level; }
 
+  get takes(): boolean { return this.showing || this.usable(); }
+
   toggle(): void { if (this.level) this.hide(); else this.top(); }
 
   private usable(): boolean { return this.allowed() && this.host.ready(); }

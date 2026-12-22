@@ -72,10 +72,10 @@ export class TitleBar {
       `<button class="ft-tt-btn" type="button" data-tt="claude" title="Claude Code" aria-label="Claude Code" aria-pressed="false">${icon('agent', 16)}</button>` +
       `<button class="ft-tt-btn" type="button" data-tt="shell" title="Show Terminal (${isMac ? 'Cmd' : 'Ctrl'}+J)" aria-label="Show Terminal" aria-pressed="false">${icon('terminal', 16)}</button>` +
       '<button class="ft-tt-btn" type="button" data-tt="theme"></button>' +
-      `<button class="ft-tt-btn" type="button" data-tt="prefs" title="Preferences" aria-label="Preferences">${chromeIcon('tbGear', 16)}</button>` +
       `<button class="ft-tt-btn" type="button" data-tt="comments" title="Comments and changes" aria-label="Comments and changes">${chromeIcon('tbComment', 16)}<span class="ft-tt-badge" hidden></span></button>` +
       '<div class="ft-mode"><button class="ft-mode-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Editing mode"><span class="ft-mode-icon"></span><span class="ft-mode-label"></span>' + chromeIcon('tbChevron', 12) + '</button><div class="ft-mode-pop" role="menu" hidden></div></div>' +
       `<button class="ft-share-btn" type="button" data-tt="share" title="Share">${chromeIcon('tbShare', 14)}<span class="ft-share-text">Share</span></button>` +
+      `<button class="ft-tt-btn" type="button" data-tt="prefs" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${chromeIcon('tbGear', 16)}</button>` +
       '</div>' +
       '</header>');
     this.menubar = this.root.querySelector('.ft-menubar') as HTMLElement;

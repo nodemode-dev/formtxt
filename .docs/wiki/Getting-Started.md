@@ -53,7 +53,7 @@ formtxt.bat
 | `./formtxt desktop build` | Window, frozen engine and bundle (`setup/desktop_build`) |
 | `./formtxt cli list`, `cli describe <id>`, `cli run <id> key=value` | The command catalogue from a terminal; `run` needs the window open |
 | `./formtxt report run template=<id> db=<path> sql=<select> out=<file>` | A mail-merge report from SQLite to PDF, `.docx` or `.ftxt`, no window needed |
-| `./formtxt mcp` | FormTxt over MCP's stdio transport |
+| `./formtxt run mcp` | FormTxt over MCP's stdio transport (`mcp` does the same; `run mcp --check` says whether it answers) |
 | `./formtxt agents sync`, `agents check`, `agents install` | Mirror skills, check the kit, register FormTxt with agent clients |
 | `./formtxt mcpb check`, `mcpb build DIR` | Validate or build the Claude Desktop extension |
 | `./formtxt clean [--all]` | Remove build output (`--all` also venv and `node_modules`) |

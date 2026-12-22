@@ -35,6 +35,8 @@ Agents edit documents in FormTxt through the same command catalogue the person u
 
 `./formtxt agents install --dry-run` shows what it would change.
 
+The command is `run mcp` in every Form app (`mcp` and `--mcp` do the same). In the installed app the program is the engine: `formtxt-engine run mcp`. It asks the running app; with no app open it still answers `initialize` and the tool list by itself, and a tool call opens the app. `run mcp --check` prints one JSON line with the version, the number of tools and the transports.
+
 ## The dock
 
 View > Terminal (Ctrl J) opens the dock at the bottom or the right. Its tabs: shells, Chat, Claude Code (View > Claude Code), Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama when those programs are on the computer, a Providers tab showing the AI provider, an Activity tab, and on Android a Termux agents tab. A missing program gets an Install button (also View > Install Agent Program), which runs its maker's installer in a dock tab with the command shown.

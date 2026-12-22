@@ -15,7 +15,7 @@ import { toast } from '../toast';
 import { desktopEntryStatus, setDesktopEntry } from '../desktop-entry';
 import { titlebarState, useDesktopTitlebar } from '../shell/caption-buttons';
 import { UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale, zoomIn, zoomOut, zoomReset } from '../ui-scale';
-import { THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
+import { FIRST_OWN_LOOK, THEMES, pickerThemes, readChoice, setAccent, setIntensity, setTheme } from '../themes';
 import { buttonRow, checkRow, colorRow, numberRow, selectRow, sliderRow, textRow, toggleRow, type Row } from './controls';
 import { PrefsShell } from './dialog-shell';
 import { RAIL_KEY, UI_FONT_SIZES, ZOOM_CHOICES, applyPrefs, loadPrefs, updatePrefs, type Prefs, type UiFontSize } from './store';
@@ -207,6 +207,8 @@ class PrefsDialog {
   private readonly pexelsRow = textRow('Pexels API key', { type: 'password', onCommit: (v) => { if (v.trim()) this.saveEngine({ pexelsKey: v.trim() }, true); } });
   private readonly pexelsForget = buttonRow('Saved Pexels key', 'Forget the key', () => this.saveEngine({ pexelsKey: '' }));
   private readonly privacyNote = nt('', true);
+  private readonly tourRow = buttonRow('Agent dock tour', 'Show agent dock tour again', () => this.showTourAgain());
+  private readonly tourNote = nt('', true);
 
   constructor() {
     document.addEventListener(UI_SCALE_EVENT, (e) => this.syncScaleRows((e as CustomEvent<{ scale: number }>).detail.scale));
@@ -224,6 +226,7 @@ class PrefsDialog {
 
     for (const id of Object.keys(THEMES)) {
       const t = THEMES[id];
+      if (id === FIRST_OWN_LOOK) this.grid.appendChild(el('<span class="ft-prefs-theme-more">More looks</span>'));
       const b = el<HTMLButtonElement>(`<button type="button" class="ft-prefs-swatch" data-theme-id="${id}" aria-label="${t.label}" title="${t.label}"></button>`);
       b.style.background = t.vars['--bg-secondary'];
       b.style.borderColor = t.vars['--border-color'];
@@ -304,7 +307,8 @@ class PrefsDialog {
     this.add('Privacy',
       grp('Online features', this.stockRow.el, this.previewRow.el, nt('Stock pictures contact Openverse and, with a key, Pexels, through the engine. Link previews fetch the title of a page you link to. Nothing else leaves this computer unless you turn on AI or cloud storage.')),
       grp('Pexels', this.pexelsRow.el, this.pexelsForget.el, this.privacyNote),
-      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')));
+      grp('Outside agents', this.agentsRow.el, this.blockRow.el, nt('Agents you run outside FormTxt, such as Claude Code in your own terminal, reach the open window through FormTxt\'s MCP server on this computer. Each command such an agent runs, and each report it makes, asks you in the window, whether Allow outside agents is on or off. Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Chat in the terminal dock are allowed without asking. Block all agents refuses every agent, the ones in the terminal dock included; the dock and its plain shell still open.')),
+      grp('Agent dock', this.tourRow.el, this.tourNote));
 
     const wrap = el('<div class="ft-prefs"></div>');
     wrap.append(this.pages);
@@ -327,6 +331,16 @@ class PrefsDialog {
       this.queueWire();
     });
     paintRail();
+    this.nav.setAttribute('aria-orientation', 'vertical');
+    this.nav.addEventListener('keydown', (e) => {
+      const tabs = Array.from(this.nav.children) as HTMLElement[], at = tabs.findIndex((n) => n.dataset.section === this.current);
+      const to = e.key === 'ArrowDown' ? Math.min(at + 1, tabs.length - 1) : e.key === 'ArrowUp' ? Math.max(at - 1, 0) : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+      const next = tabs[to];
+      if (!next?.dataset.section || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      this.showSection(next.dataset.section, 'smooth');
+      next.focus();
+    });
     const rail = el('<div class="ft-prefs-rail"></div>');
     rail.append(this.nav, fold);
     const wire = el<HTMLElement>('<svg class="ft-prefs-wire" aria-hidden="true"><path class="ft-prefs-wire-shade"></path><path class="ft-prefs-wire-line"></path></svg>') as unknown as SVGSVGElement;
@@ -337,7 +351,7 @@ class PrefsDialog {
     new ResizeObserver(() => this.queueWire()).observe(frame);
     window.addEventListener('resize', () => this.queueWire());
     this.done = shell.button('Done', 'primary', () => shell.close());
-    shell.onClose = () => this.disarm();
+    shell.onClose = () => { this.disarm(); this.expandGears(false); };
     onProofingChange(() => { if (shell.isOpen) this.syncProofing(); });
     this.addinList.addEventListener('change', (e) => {
       const box = e.target as HTMLInputElement;
@@ -462,6 +476,17 @@ class PrefsDialog {
     setClass(this.resetCancel, 'ft-prefs-invisible', true);
   }
 
+  private expandGears(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-prefs-open]'))) if (b.getAttribute('aria-expanded') !== String(on)) b.setAttribute('aria-expanded', String(on));
+  }
+
+  private showTourAgain(): void {
+    void dockTourAgain().then((started) => {
+      if (started) this.shell.close();
+      else setText(this.tourNote, 'The tour starts the next time you open the agent dock.');
+    }).catch(fail);
+  }
+
   show(section?: string): void {
     this.prefs = loadPrefs();
     this.keptThemes = [readChoice().theme, this.prefs.themeLight, this.prefs.themeDark];
@@ -474,6 +499,8 @@ class PrefsDialog {
     const target = section && this.sections.has(section) ? section : '';
     if (target) this.showSection(target);
     this.shell.open(this.done);
+    this.expandGears(true);
+    setText(this.tourNote, '');
     if (target) this.scrollToSection(target, 'auto');
     this.queueWire();
   }
@@ -540,7 +567,7 @@ class PrefsDialog {
     const c = readChoice();
     this.accentRow.set(c.accentColor);
     this.intensityRow.set(Math.round((c.intensity ?? 1) * 100));
-    for (const b of Array.from(this.grid.children) as HTMLElement[]) {
+    for (const b of Array.from(this.grid.querySelectorAll<HTMLElement>('[data-theme-id]'))) {
       const id = b.dataset.themeId ?? '';
       const on = id === c.theme;
       setHidden(b, !!THEMES[id]?.retired && !this.keptThemes.includes(id));
@@ -764,6 +791,9 @@ class PrefsDialog {
 }
 
 let instance: PrefsDialog | null = null;
+let dockTourAgain = (): Promise<boolean> => Promise.resolve(false);
+
+export function onDockTourAgain(run: () => Promise<boolean>): void { dockTourAgain = run; }
 
 export function openPreferences(section?: string): void {
   instance ??= new PrefsDialog();

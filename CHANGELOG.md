@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.42.0 · 2026-12-21
+
+A safer start on Windows, one command for agents, and the parts every Form app now shares.
+
+- Windows: two ways a start could hang are closed. The engine no longer asks a Windows service (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormTxt. The Windows app's engine is now a folder beside the app, so nothing is unpacked at each start.
+- `./formtxt run mcp` starts FormTxt's MCP server for Claude Code and other agents, from the source or the installed app, also while the window is closed; a tool that needs the window opens it. `run mcp --check` says whether it works.
+- The agent dock's tour shows the first time the dock opens and not again, whether you finish it, skip it or close the dock. Show agent dock tour again in Preferences, Privacy brings it back.
+- Menus open from the keyboard on Windows and Linux: Alt with the first letter of a menu, and Alt or F10 on Home, where there is no ribbon. In an open menu, type to jump to a command.
+- The lists of the choice boxes follow the theme and scroll inside the window.
+- All 26 family themes are in Preferences, with Graphite, Dusk, Fjord, Aurora and Cocoa new, and FormTxt's own 13 looks under More looks.
+- Home's side panel: double-click its edge for the usual width, or use the arrow keys on it. Recent documents come before the demos.
+- The desktop window keeps its theme, panel sizes and other choices between starts.
+- Preferences shows which keys are saved without opening the system's password store, so it asks for your password less often. A key is read only when something uses it.
+- The gear is the last button of the title bar, and the arrow keys move through the sections of Preferences.
+- The browser demos show this version.
+
 ## 0.41.1 · 2026-12-16
 
 A small fix release.

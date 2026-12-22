@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.41.1" src="https://img.shields.io/badge/version-0.41.1-eef0f4?style=flat-square">
+  <img alt="version 0.42.0" src="https://img.shields.io/badge/version-0.42.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript%20%2B%20Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python%20%2B%20FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.41.1" src="https://img.shields.io/badge/status-Live%20--%20v0.41.1-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.42.0" src="https://img.shields.io/badge/status-Live%20--%20v0.42.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
-Version 0.41.1 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the desktop app built with ./build_app, or the Android app built with setup/build_android)
+Version 0.42.0 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the desktop app built with ./build_app, or the Android app built with setup/build_android)
 
 <br>
 
@@ -97,7 +97,7 @@ Version 0.41.1 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the des
   </tr>
 </table>
 
-**Themes:** 26 dark and light themes for the window, among them FORM-DARK and AMOLED Black, which is true black for OLED screens; a new install starts in FORM-DARK with FormTxt's blue accent, and text on the accent turns black or white so it stays readable. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting; Preferences, Accessibility still offers High Contrast. Dark Page on the View tab darkens the page itself. **Interface size** (Preferences, Interface, or View > Interface Size) makes the whole window larger or smaller, from 50 to 200%.
+**Themes:** the Form family's 26 dark and light themes for the window, then 13 more looks, among them FORM-DARK and AMOLED Black, which is true black for OLED screens; a new install starts in FORM-DARK with FormTxt's blue accent, and text on the accent turns black or white so it stays readable. Pick one in Preferences, under Interface, or turn on Match System Appearance to follow the computer's light or dark setting; Preferences, Accessibility still offers High Contrast. Dark Page on the View tab darkens the page itself. **Interface size** (Preferences, Interface, or View > Interface Size) makes the whole window larger or smaller, from 50 to 200%.
 
 ## Built for agents
 
@@ -107,7 +107,7 @@ The editor's commands live in one catalogue, and the window and the terminal cal
 ./formtxt cli list                                                  # the command catalogue
 ./formtxt cli describe tools.stats                                  # one command and its arguments
 ./formtxt cli run edit.replaceAll find=draft replace=final          # run a command in the open window, as an outside agent
-./formtxt mcp                                                       # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
+./formtxt run mcp                                                   # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build; add --check to see that it answers
 ./formtxt agents install                                            # register that server (Claude Code, Codex, Cursor, Antigravity, OpenCode) and the formtxt-driving skill for this user
 ```
 

@@ -80,13 +80,15 @@ def window_tickets(request: Request) -> dict:
 def get_settings() -> dict:
     s = config.read_settings()
     s.pop("pexelsKey", None)
-    key = stock._pexels_key()
-    return {**s, "pexelsKeySet": bool(key), "pexelsLast4": key[-4:] if len(key) >= 8 else "", "secretStore": secrets.where(), "secondWindowClaim": window_key.STATE["secondClaim"]}
+    kept, last4 = stock.pexels_summary()
+    return {**s, "pexelsKeySet": kept, "pexelsLast4": last4,"secretStore": secrets.where(), "secondWindowClaim": window_key.STATE["secondClaim"]}
 
 
 @router.post("/settings")
 def set_settings(patch: dict) -> dict:
-    allowed = {k: v for k, v in patch.items() if k in {"author", "units", "defaultPageSize", "theme", "autosave", "pinned", "recentHidden", "keys", "pexelsKey", "stockImages", "linkPreviews", "autoVersionMinutes", "agentsAllowed", "agentsBlocked"}}
+    allowed = {k: v for k, v in patch.items() if k in {"author", "units", "defaultPageSize", "theme", "autosave", "pinned", "recentHidden", "keys", "pexelsKey", "stockImages", "linkPreviews", "autoVersionMinutes", "agentsAllowed", "agentsBlocked", "dockTourSeen"}}
+    if "dockTourSeen" in allowed:
+        allowed["dockTourSeen"] = allowed["dockTourSeen"] is True
     if "agentsBlocked" in allowed:
         allowed["agentsBlocked"] = allowed["agentsBlocked"] is True
     if "agentsAllowed" in allowed:
@@ -120,5 +122,5 @@ def set_settings(patch: dict) -> dict:
             allowed[key] = [str(i)[:80] for i in allowed[key] if isinstance(i, str)][:500] if isinstance(allowed[key], list) else []
     merged = config.write_settings(allowed)
     merged.pop("pexelsKey", None)
-    key = stock._pexels_key()
-    return {**merged, "pexelsKeySet": bool(key), "pexelsLast4": key[-4:] if len(key) >= 8 else "", "secretStore": secrets.where()}
+    kept, last4 = stock.pexels_summary()
+    return {**merged, "pexelsKeySet": kept, "pexelsLast4": last4,"secretStore": secrets.where()}

@@ -35,6 +35,7 @@ mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 mod window_state;
+mod window_store;
 
 #[cfg(target_os = "linux")]
 const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
@@ -160,6 +161,7 @@ fn open_main(handle: &tauri::AppHandle, url: tauri::Url, key: Option<String>) ->
     };
     let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url.clone()))
         .title("FormTxt")
+        .initialization_script(window_store::script(handle, &url.origin().ascii_serialization()))
         .visible(reveal::BUILD_VISIBLE)
         .background_color(reveal::BACKGROUND)
         .inner_size(width, height)
@@ -231,7 +233,8 @@ fn main() {
             ui_scale::ui_scale_get,
             ui_scale::ui_scale_set,
             titlebar::titlebar_get,
-            titlebar::titlebar_set
+            titlebar::titlebar_set,
+            window_store::window_store_set
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

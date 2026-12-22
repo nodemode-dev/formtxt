@@ -18,7 +18,8 @@
 .ft-home-main { grid-column: -2 / -1; }
 .ft-home-resizer { position: relative; min-width: 0; background: var(--bg-secondary); cursor: col-resize; touch-action: none; }
 .ft-home-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: var(--border-color); transform-origin: right center; transition: background-color var(--transition-fast), transform var(--transition-fast); }
-.ft-home-resizer:hover::after, .ft-home-resizer.is-dragging::after { background: var(--accent-color); transform: scaleX(2); }
+.ft-home-resizer:focus-visible { outline: none; }
+.ft-home-resizer:hover::after, .ft-home-resizer.is-dragging::after, .ft-home-resizer:focus-visible::after { background: var(--accent-color); transform: scaleX(2); }
 .ft-home-nav-hide, .ft-home-nav-show { position: absolute; top: 50%; z-index: var(--z-raised); display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 56px; margin-top: -28px; padding: 0; border: 1px solid var(--border-light); border-left: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--bg-tertiary); color: var(--text-secondary); cursor: pointer; }
 .ft-home-nav-hide:hover, .ft-home-nav-show:hover { color: var(--text-primary); }
 .ft-home-nav-hide:focus-visible, .ft-home-nav-show:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }

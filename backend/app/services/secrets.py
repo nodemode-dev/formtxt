@@ -1,5 +1,8 @@
 import base64
+import json
 import os
+import tempfile
+import threading
 from pathlib import Path
 
 from app.core import config
@@ -115,24 +118,76 @@ def _file_clear(name: str) -> None:
         pass
 
 
+INDEX = "keys.json"
+_held: dict[str, str] = {}
+_lock = threading.RLock()
+
+
+def _listed() -> dict:
+    try:
+        found = json.loads((config.data_dir() / INDEX).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _note(name: str, value: str | None) -> None:
+    if value:
+        _held[name] = value
+    else:
+        _held.pop(name, None)
+    entry = {"last4": value[-4:] if len(value) >= 8 else ""} if value else None
+    found = _listed()
+    if name in found and found[name] == entry:
+        return
+    fd, temp = tempfile.mkstemp(dir=config.data_dir(), prefix=".keys-", suffix=".tmp")
+    try:
+        os.chmod(temp, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({**found, name: entry}, f)
+        os.replace(temp, config.data_dir() / INDEX)
+    except OSError:
+        os.unlink(temp)
+
+
+def summary(name: str, legacy_read=None, legacy_clear=None) -> tuple[bool, str]:
+    found = _listed()
+    if name not in found:
+        value = get(name, legacy_read, legacy_clear)
+        return bool(value), value[-4:] if value and len(value) >= 8 else ""
+    entry = found[name]
+    return isinstance(entry, dict), str(entry.get("last4", "")) if isinstance(entry, dict) else ""
+
+
 def get(name: str, legacy_read=None, legacy_clear=None) -> str | None:
+    with _lock:
+        if name in _held:
+            return _held[name]
+        value, refused = _fetch(name, legacy_read, legacy_clear)
+        if value or not refused:
+            _note(name, value)
+        return value
+
+
+def _fetch(name: str, legacy_read, legacy_clear) -> tuple[str | None, bool]:
     kr = _store()
     if not kr:
         value = _file_read(name)
         if value:
-            return value
+            return value, False
         old = legacy_read() if legacy_read else None
         if old:
             _file_write(name, old)
             if legacy_clear:
                 legacy_clear()
-        return old
+        return old, False
+    refused = False
     try:
         value = kr.get_password(SERVICE, name)
     except Exception:
-        value = None
+        value, refused = None, True
     if value:
-        return value
+        return value, False
     old = _file_read(name) or (legacy_read() if legacy_read else None)
     if old:
         try:
@@ -143,10 +198,17 @@ def get(name: str, legacy_read=None, legacy_clear=None) -> str | None:
                     legacy_clear()
         except Exception:
             pass
-    return old
+    return old, refused
 
 
 def put(name: str, value: str, legacy_clear=None) -> str:
+    with _lock:
+        place = _put(name, value, legacy_clear)
+        _note(name, value)
+        return place
+
+
+def _put(name: str, value: str, legacy_clear) -> str:
     kr = _store()
     if kr:
         try:
@@ -165,6 +227,12 @@ def put(name: str, value: str, legacy_clear=None) -> str:
 
 
 def delete(name: str, legacy_clear=None) -> None:
+    with _lock:
+        _delete(name, legacy_clear)
+        _note(name, None)
+
+
+def _delete(name: str, legacy_clear) -> None:
     kr = _store()
     if kr:
         try:

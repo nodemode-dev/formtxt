@@ -121,7 +121,7 @@ def _migrate(raw: dict) -> dict:
     return {**{k: raw[k] for k in STORED if k in raw}, "assistant": {"enabled": bool(raw.get("enabled"))}, "providers": data}
 
 
-def _read() -> dict:
+def _read(keys: bool = False) -> dict:
     try:
         raw = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -134,14 +134,17 @@ def _read() -> dict:
     assistant = raw.get("assistant") if isinstance(raw.get("assistant"), dict) else {}
     stored = {k: raw.get(k, DEFAULTS[k]) for k in STORED}
     stored.update(providers=normalised(raw.get("providers")), assistant={"enabled": bool(assistant.get("enabled"))})
-    stored["imageKey"] = secrets.get("ai-imageKey", lambda: str(raw.get("imageKey") or "") or None, lambda: _blank(raw, "imageKey")) or ""
+    old = ("ai-imageKey", lambda: str(raw.get("imageKey") or "") or None, lambda: _blank(raw, "imageKey"))
+    stored["imageKey"] = (secrets.get(*old) or "") if keys else ""
+    stored["imageKeySet"], stored["imageKeyLast4"] = secrets.summary(*old)
     return stored
 
 
-def _flat(stored: dict) -> dict:
+def _flat(stored: dict, keys: bool = False) -> dict:
     p = find(stored["providers"])
+    kept, last4 = secrets.summary(key_name(p["id"]))
     return {**stored, "enabled": stored["assistant"]["enabled"], "provider": p["id"], "name": p["name"], "kind": p["kind"],
-            "model": p["model"], "baseUrl": p["base_url"], "key": secrets.get(key_name(p["id"])) or ""}
+            "model": p["model"], "baseUrl": p["base_url"], "key": (secrets.get(key_name(p["id"])) or "") if keys else "", "keySet": kept, "keyLast4": last4}
 
 
 def local(s: dict) -> bool:
@@ -149,6 +152,11 @@ def local(s: dict) -> bool:
 
 
 def load() -> dict:
+    with _lock:
+        return _flat(_read(True), True)
+
+
+def look() -> dict:
     with _lock:
         return _flat(_read())
 
@@ -231,11 +239,10 @@ def save(patch: dict) -> dict:
         if patch.get("clearKey"):
             secrets.delete(key_name(p["id"]))
         if "imageKey" in patch and str(patch["imageKey"] or "").strip():
-            st["imageKey"] = _plain_key(patch["imageKey"])
-            secrets.put("ai-imageKey", st["imageKey"])
+            secrets.put("ai-imageKey", _plain_key(patch["imageKey"]))
         if patch.get("clearImageKey"):
-            st["imageKey"] = ""
             secrets.delete("ai-imageKey")
+        st["imageKeySet"], st["imageKeyLast4"] = secrets.summary("ai-imageKey")
         _write(st)
         return _flat(st)
 
@@ -253,7 +260,7 @@ def image_target(s: dict) -> tuple[str, str] | None:
 
 
 def needs_key(s: dict) -> bool:
-    return s["kind"] == "preset" and not local(s) and not s["key"]
+    return s["kind"] == "preset" and not local(s) and not s["keySet"]
 
 
 def public(s: dict) -> dict:
@@ -261,9 +268,9 @@ def public(s: dict) -> dict:
 
     return {
         "enabled": s["enabled"], "provider": s["provider"], "name": s["name"], "kind": s["kind"], "local": local(s), "model": s["model"],
-        "baseUrl": s["baseUrl"], "defaultBaseUrl": PRESET.get(s["provider"], {}).get("base_url", ""), "keySet": bool(s["key"]), "needsKey": needs_key(s),
-        "imageModel": s["imageModel"], "imageBaseUrl": s["imageBaseUrl"], "imageKeySet": bool(s["imageKey"]),
-        "keyLast4": s["key"][-4:] if len(s["key"]) >= 12 else "", "imageKeyLast4": s["imageKey"][-4:] if len(s["imageKey"]) >= 12 else "",
+        "baseUrl": s["baseUrl"], "defaultBaseUrl": PRESET.get(s["provider"], {}).get("base_url", ""), "keySet": s["keySet"], "needsKey": needs_key(s),
+        "imageModel": s["imageModel"], "imageBaseUrl": s["imageBaseUrl"], "imageKeySet": s["imageKeySet"],
+        "keyLast4": s["keyLast4"], "imageKeyLast4": s["imageKeyLast4"],
         "imageAvailable": image_target(s) is not None, "effort": s["effort"], "efforts": list(EFFORTS),
         "models": providers.known_models(s) or MODELS.get(s["provider"], []),
         "providers": [{"id": p["id"], "name": p["name"], "kind": p["kind"]} for p in s["providers"]["list"]],

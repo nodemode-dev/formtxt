@@ -187,7 +187,8 @@
 .ft-pm-sub .ft-pm-keys { display: inline-flex; }
 .ft-pm-sep { height: 1px; margin: 6px 10px; background: var(--border-color); }
 .ft-mb-btn { height: var(--ctl-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: var(--ft-12); cursor: default; }
-.ft-mb-btn:hover, .ft-mb-btn.is-open { background: var(--bg-hover); color: var(--text-primary); }
+.ft-mb-btn:hover, .ft-mb-btn.is-open, .ft-mb-btn:focus-visible { background: var(--bg-hover); color: var(--text-primary); }
+.is-menu-mnemonics .ft-mb-btn::first-letter { text-decoration: underline; }
 
 .ft-cz-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-3); align-items: stretch; }
 .ft-cz-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
