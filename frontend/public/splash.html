@@ -16,6 +16,7 @@
   </style>
 </head>
 <body><div class="stack"><img src="formtxt-logo.png" width="72" height="72" alt="FormTxt" draggable="false"><p>Starting FormTxt</p><div class="bar" role="progressbar" aria-label="Starting FormTxt"><div class="fill"></div></div></div><script>
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.formtxtSplashDone = function () {
   var fill = document.querySelector('.fill');
   fill.style.transform = getComputedStyle(fill).transform;
