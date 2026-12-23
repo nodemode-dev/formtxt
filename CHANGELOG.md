@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.42.1 · 2026-12-23
+
+A small fix release.
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). The document you are editing, text fields and the terminal keep Cut, Copy and Paste, and FormTxt's own right-click menus work as before.
+- In the desktop app that is also so in the player of an online video in a document. The player's own right-click menu still opens.
+
 ## 0.42.0 · 2026-12-21
 
 A safer start on Windows, one command for agents, and the parts every Form app now shares.

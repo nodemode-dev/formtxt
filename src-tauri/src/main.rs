@@ -21,6 +21,7 @@ fn system_fonts() -> Vec<String> {
     names
 }
 
+mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -162,6 +163,7 @@ fn open_main(handle: &tauri::AppHandle, url: tauri::Url, key: Option<String>) ->
     let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url.clone()))
         .title("FormTxt")
         .initialization_script(window_store::script(handle, &url.origin().ascii_serialization()))
+        .initialization_script_for_all_frames(browser_menu::FRAMES)
         .visible(reveal::BUILD_VISIBLE)
         .background_color(reveal::BACKGROUND)
         .inner_size(width, height)

@@ -15403,9 +15403,9 @@ Source: https://registry.npmjs.org/emojibase-data/-/emojibase-data-17.0.0.tgz
 [[ file LICENSE: shared text T17 ]]
 
 ==============================================================================
-npm: es-toolkit 1.52.0
+npm: es-toolkit 1.53.2
 Licence: MIT
-Source: https://registry.npmjs.org/es-toolkit/-/es-toolkit-1.52.0.tgz
+Source: https://registry.npmjs.org/es-toolkit/-/es-toolkit-1.53.2.tgz
 [[ begin file LICENSE ]]
 MIT License
 
