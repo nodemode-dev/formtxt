@@ -7,6 +7,10 @@ Last updated: 2026-12-21 · v0.42.0: the Windows start, MCP without a window, sa
 
 ---
 
+## v0.42.1 · right-click in the player of an online video (2026-12-23)
+
+- src-tauri/src/browser_menu.rs (new, the family's shared file, never edited here) :: `FRAMES`; src-tauri/src/main.rs :: `open_main` · the player of an online video is YouTube's or Vimeo's page in a frame, where the window's own rule (`frontend/src/ui/browser-menu.ts`, frontend log) does not reach. `initialization_script_for_all_frames` runs the same rule in every frame of the window: the browser's menu stays only where text is typed, and the player's own menu still opens. The script does nothing in the window's own page. No sandbox and no permission changed. In a browser tab there is no shell, so there the player's frame is the browser's.
+
 ## v0.42.0 · the Windows start, and MCP without a window (2026-12-21)
 
 - engine_start.py :: `own_stdin`, called by `prepare` · it moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.

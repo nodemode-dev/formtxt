@@ -12,6 +12,7 @@ The desktop app is a Tauri 2 shell (`src-tauri/`) around the engine frozen with 
 | `src-tauri/src/engine_start.rs`, `win_job.rs`, `packaged.rs` | Waiting for the engine (90 s at most), its last log lines on failure, a Windows job object so the engine ends with the app, packaged paths |
 | `src-tauri/src/titlebar.rs`, `traffic_lights.rs`, `window_state.rs` | Linux's choice of titlebar (a titlebar.json file in the app's config folder), the macOS title, the window's saved size |
 | `src-tauri/src/text_edit.rs`, `ui_scale.rs`, `reveal.rs`, `desktop_entry.rs`, `system_wayland.rs` | Edit actions in text fields, interface size as page zoom, `app_ready`, the AppImage's menu entry, system Wayland libraries |
+| `src-tauri/src/browser_menu.rs` | Hides the browser's right-click menu in frames the page cannot reach, such as the player of an online video |
 | `src-tauri/capabilities/` | The page's permissions |
 | `src-tauri/windows/hooks.nsh` | The NSIS installer stops a running engine before replacing files |
 | `src-tauri/entitlements.plist`, `src-tauri/build.rs` | macOS signing entitlements, build checks |
