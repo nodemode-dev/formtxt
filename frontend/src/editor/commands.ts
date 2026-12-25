@@ -131,7 +131,10 @@ export function splitWithNextStyle(nextOf: (style: string) => string): Command {
 export const insertColumnBreak: Command = (state, dispatch) => insertBreakNode(state, dispatch, 'column_break');
 export const insertPageBreak: Command = (state, dispatch) => insertBreakNode(state, dispatch, 'page_break');
 
+export const NO_BREAK_HERE = 'A page or column break cannot go inside a table, a component or a form control. Put the cursor before or after it.';
+
 function insertBreakNode(state: Parameters<Command>[0], dispatch: Parameters<Command>[1], type: 'page_break' | 'column_break'): boolean {
+  if (state.selection.$from.depth > 1 || state.selection.$to.depth > 1) return false;
   if (dispatch) {
     const tr = state.tr.replaceSelectionWith(schema.nodes[type].create());
     const after = tr.selection.$to.depth ? tr.selection.$to.after() : tr.selection.to;

@@ -12,7 +12,7 @@ import { alike } from '../engine/merge';
 import { Dialog } from '../ui/dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
-import { type CaseMode, KEEP_MARKS, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
+import { type CaseMode, KEEP_MARKS, NO_BREAK_HERE, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
 import { fromPM, toPM } from './convert';
 import { collapsePlugin, expandMatch, findKey, findMatches, findPlugin, rules, uniqueIds } from './plugins';
 import type { DocTab, Section, Style } from '../engine/model';
@@ -216,6 +216,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   private keys(): ReturnType<typeof keymap>[] {
     const nextOf = (s: string): string => this.doc?.styles[s]?.next ?? 'Normal';
+    const breakKey = (cmd: Command): Command => (state, dispatch, view) => { if (!cmd(state, dispatch, view) && dispatch) toast(NO_BREAK_HERE); return true; };
     return [
       keymap({
         'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
@@ -226,7 +227,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
         'Mod-Alt-4': setStyle('Heading4'), 'Mod-Alt-5': setStyle('Heading5'), 'Mod-Alt-6': setStyle('Heading6'),
         'Shift-Mod-7': toggleList('number'), 'Shift-Mod-8': toggleList('bullet'), 'Shift-Mod-9': toggleList('check'),
         'Shift-Mod-l': setAlign('left'), 'Shift-Mod-e': setAlign('center'), 'Shift-Mod-r': setAlign('right'), 'Shift-Mod-j': setAlign('justify'),
-        'Mod-\\': clearFormatting, 'Mod-Enter': insertPageBreak, 'Shift-Mod-Enter': insertColumnBreak,
+        'Mod-\\': clearFormatting, 'Mod-Enter': breakKey(insertPageBreak), 'Shift-Mod-Enter': breakKey(insertColumnBreak),
         Tab: (state, dispatch, view) => {
           if (isInTable(state)) {
             if (goToNextCell(1)(state, dispatch, view)) return true;
@@ -817,8 +818,12 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   indent(d: 1 | -1): boolean { return this.run(shiftIndent(d)); }
   spacing(v: number | null): boolean { return this.run(setLineSpacing(v)); }
   clear(): boolean { return this.run(clearFormatting); }
-  pageBreak(): boolean { return this.run(insertPageBreak); }
-  columnBreak(): boolean { return this.run(insertColumnBreak); }
+  pageBreak(): boolean { return this.insertBreak(insertPageBreak); }
+  columnBreak(): boolean { return this.insertBreak(insertColumnBreak); }
+  private insertBreak(cmd: Command): boolean {
+    if (!this.run(cmd)) throw new Error(NO_BREAK_HERE);
+    return true;
+  }
   insertText(text: string): boolean {
     return this.run((state, dispatch) => {
       if (!text) return false;
