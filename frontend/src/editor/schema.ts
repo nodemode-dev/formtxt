@@ -2,6 +2,7 @@ import { type MarkSpec, type Node as PMNode, type NodeSpec, Schema } from 'prose
 import { tableNodes } from 'prosemirror-tables';
 import { locale } from './chart/types';
 import { signedUrl } from '../io/signed-url';
+import { address } from './address';
 import { authorColor } from './ext/review-spec';
 import { EXT_MARKS, EXT_NODES, EXT_PARA, EXT_PARA_ATTRS } from './ext/specs';
 
@@ -452,7 +453,7 @@ const marks: Record<string, MarkSpec> = {
     attrs: { href: {} },
     inclusive: false,
     parseDOM: [{ tag: 'a[href]', getAttrs: (dom: HTMLElement) => ({ href: dom.getAttribute('href') }) }],
-    toDOM: (m) => ['a', { href: String(m.attrs.href), rel: 'noopener', target: '_blank' }, 0],
+    toDOM: (m) => ['a', { ...address(m.attrs.href), rel: 'noopener', target: '_blank' }, 0],
   },
   bold: { parseDOM: [{ tag: 'strong' }, { tag: 'b', getAttrs: (dom: HTMLElement) => (/^(normal|[1-5]00)$/.test(dom.style.fontWeight) ? false : null) }, { style: 'font-weight', getAttrs: (v: string) => (/^(bold|[6-9]00)$/.test(v) ? null : false) }], toDOM: () => ['strong', 0] },
   italic: { parseDOM: [{ tag: 'em' }, { tag: 'i' }, { style: 'font-style=italic' }], toDOM: () => ['em', 0] },
