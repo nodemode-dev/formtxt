@@ -1254,7 +1254,9 @@ class Reader:
                         charts = [seg for seg in items[mark:] if isinstance(seg, dict)]
                         del items[mark:]
                         cur().append(control_run(pr, kind, "", gathered, False))
-                        cur().extend(r for r in gathered if r.get("type") in ("image", "shape"))
+                        for r in gathered:
+                            if r.get("type") in ("image", "shape"):
+                                cur().append(r)
                         items.extend(charts)
                         continue
                     if content is not None:

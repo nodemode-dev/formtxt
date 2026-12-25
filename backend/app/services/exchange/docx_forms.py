@@ -72,3 +72,4 @@ def into_paragraphs(body) -> None:
                 p.append(field)
             for r in runs:
                 inner.append(r)
+        sdt.remove(pr)

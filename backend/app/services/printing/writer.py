@@ -432,7 +432,8 @@ def paragraph_flowables(ctx: Ctx, block: dict, avail: float, parent: Elem, top: 
         ctx.counters = [0] * 9
     st, run, para = build_style(ctx, block, extra)
     fam = ctx.fam(str(run.get("font") or "Inter"))
-    content =[r for r in (block.get("content") or []) if isinstance(r, dict)]
+    content = [x for r in (block.get("content") or []) if isinstance(r, dict)
+               for x in (common.field_runs(r) if r.get("type") == "mergefield" or r.get("type") == "control" and r.get("kind") != "checkbox" else [r])]
     level = int(para.get("outlineLevel") or 0)
     text = plain_text(content)
     if info:
