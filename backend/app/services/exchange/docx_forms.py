@@ -56,6 +56,9 @@ def into_paragraphs(body) -> None:
         answers = _answers(content)
         if not answers or len(answers) > MOST_PARAGRAPHS or not all(_plain(p) for p in answers):
             continue
+        tag = pr.find(qn("w:tag"))
+        if tag is not None and (tag.get(qn("w:val")) or "").startswith("goog_rdk_"):
+            continue
         named = any(pr.find(qn(t)) is not None for t in ("w:alias", "w:tag"))
         if kind_of(pr) is None and (not named or any(c.tag in OTHER or c.tag.endswith(("}repeatingSection", "}repeatingSectionItem")) for c in pr)):
             continue
