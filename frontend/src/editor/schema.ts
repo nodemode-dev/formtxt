@@ -2,6 +2,7 @@ import { type MarkSpec, type Node as PMNode, type NodeSpec, Schema } from 'prose
 import { tableNodes } from 'prosemirror-tables';
 import { locale } from './chart/types';
 import { signedUrl } from '../io/signed-url';
+import { authorColor } from './ext/review-spec';
 import { EXT_MARKS, EXT_NODES, EXT_PARA, EXT_PARA_ATTRS } from './ext/specs';
 
 export const LIST_KINDS = ['bullet', 'number', 'check'] as const;
@@ -425,14 +426,21 @@ const nodes: Record<string, NodeSpec> = {
   },
   table_row: {
     ...tables.table_row,
-    attrs: { height: { default: 0 }, repeat: { default: false } },
+    attrs: { height: { default: 0 }, repeat: { default: false }, rvIns: { default: null }, rvDel: { default: null } },
     parseDOM: [{ tag: 'tr', getAttrs: (dom: HTMLElement) => ({ height: Number(dom.dataset.height) || 0, repeat: dom.dataset.repeat === 'true' }) }],
-    toDOM: (n) => ['tr', { ...(n.attrs.height ? { 'data-height': String(n.attrs.height), style: `height:${Math.round(Number(n.attrs.height) * 96 / 72)}px` } : {}), ...(n.attrs.repeat ? { 'data-repeat': 'true', title: 'This row repeats once per merge record' } : {}) }, 0],
+    toDOM: (n) => ['tr', { ...rowReview(n), ...(n.attrs.height ? { 'data-height': String(n.attrs.height) } : {}), ...(n.attrs.repeat ? { 'data-repeat': 'true', title: 'This row repeats once per merge record' } : {}) }, 0],
   },
   table_cell: tables.table_cell,
   table_header: tables.table_header,
   text: { group: 'inline' },
 };
+
+function rowReview(n: PMNode): Attrs {
+  const height = n.attrs.height ? `height:${Math.round(Number(n.attrs.height) * 96 / 72)}px` : '';
+  const change = (n.attrs.rvDel ?? n.attrs.rvIns) as { author?: string } | null;
+  if (!change) return height ? { style: height } : {};
+  return { 'data-rv-row': n.attrs.rvDel ? 'del' : 'ins', style: `${height ? `${height};` : ''}--rv:${authorColor(String(change.author ?? ''))}` };
+}
 
 const simple = (tag: string, cls: string): MarkSpec => ({
   parseDOM: [{ tag: `${tag}.${cls}` }],

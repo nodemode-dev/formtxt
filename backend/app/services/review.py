@@ -188,15 +188,15 @@ def diff_paragraph(base: dict, other: dict, marker: Marker, combine: bool) -> di
     return result
 
 
-def walk_runs(node, fn) -> None:
+def walk_runs(node, fn, inline: bool = False) -> None:
     if isinstance(node, dict):
-        if node.get("type") == "text" and "text" in node:
+        if inline or (node.get("type") == "text" and "text" in node):
             fn(node)
-        for value in node.values():
-            walk_runs(value, fn)
+        for key, value in node.items():
+            walk_runs(value, fn, key == "content" and node.get("type") == "paragraph")
     elif isinstance(node, list):
         for item in node:
-            walk_runs(item, fn)
+            walk_runs(item, fn, inline)
 
 
 def tag_block(block: dict, kind: str, marker: Marker, combine: bool) -> dict:
@@ -215,6 +215,15 @@ def tag_block(block: dict, kind: str, marker: Marker, combine: bool) -> dict:
         run["marks"] = marks
 
     walk_runs(out, apply)
+    if out.get("type") == "table":
+        for row in out.get("rows") or []:
+            if kind == "ins" and not combine:
+                row.pop("rvIns", None)
+                row.pop("rvDel", None)
+            if kind == "ins":
+                row.setdefault("rvIns", dict(change))
+            else:
+                row["rvDel"] = dict(change)
     return out
 
 

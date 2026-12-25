@@ -29,7 +29,7 @@ SECT_ORDER = ["headerReference", "footerReference", "footnotePr", "endnotePr", "
 TBLPR_ORDER = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize", "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd",
                "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook"]
 TCPR_ORDER = ["cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar", "textDirection", "tcFitText", "vAlign", "hideMark"]
-TRPR_ORDER = ["cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden"]
+TRPR_ORDER = ["cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden", "ins", "del", "trPrChange"]
 ALIGN = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT, "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
 UNDERLINE = {True: WD_UNDERLINE.SINGLE, "single": WD_UNDERLINE.SINGLE, "double": WD_UNDERLINE.DOUBLE, "dotted": WD_UNDERLINE.DOTTED, "dash": WD_UNDERLINE.DASH, "wavy": WD_UNDERLINE.WAVY}
 BORDER_STYLE = {"solid": "single", "dashed": "dash", "dotted": "dotted", "double": "double", "none": "nil"}
@@ -156,14 +156,14 @@ class DocxWriter:
                         self.pmark.setdefault(b.get("id"), {})["del"] = props["rvJoin"]
                     for r in b.get("content") or []:
                         t = r.get("type")
+                        marks = r.get("marks") or {}
+                        for cid in docx_rev.ids_of(marks.get("comment")):
+                            if cid in comments and cid not in seen:
+                                seen.append(cid)
                         if t == "text":
-                            marks = r.get("marks") or {}
                             link = str(marks.get("link") or "")
                             if link.startswith("#") and not link.startswith("#bm:") and len(link) > 1:
                                 wanted.add(link[1:])
-                            for cid in docx_rev.ids_of(marks.get("comment")):
-                                if cid in comments and cid not in seen:
-                                    seen.append(cid)
                         elif t == "crossRef" and r.get("kind") in ("heading", "caption") and r.get("target"):
                             wanted.add(str(r["target"]))
         n = 0
@@ -1005,45 +1005,77 @@ class DocxWriter:
         return h
 
     def emit_runs(self, p, runs: list[dict], container) -> None:
-        for run in runs:
-            kind = run.get("type")
-            if kind == "text":
-                self.emit_text(p, run)
-            elif kind == "tab":
-                p.add_run("\t")
-            elif kind == "break":
-                p.add_run().add_break()
-            elif kind == "image":
-                self.emit_image(p, run)
-            elif kind == "math":
-                if run.get("display"):
-                    p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), True)))
-                else:
-                    p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), False)))
-            elif kind == "field":
-                self.emit_field(p, run)
-            elif kind == "mergefield":
-                name = str(run.get("name") or "")
-                arg = f'"{name}"' if " " in name else name
-                self.field_runs(p, f"MERGEFIELD {arg} \\* MERGEFORMAT", f"«{name}»", run.get("marks"))
-            elif kind == "bookmark":
-                name = str(run.get("name") or "")
-                if docx_rev.BOOKMARK.match(name):
-                    self.bookmark_pair(p, name)
-            elif kind == "sequence":
-                self.emit_sequence(p, run)
-            elif kind == "crossRef":
-                self.emit_crossref(p, run)
-            elif kind == "control":
-                self.emit_control(p, run)
-            elif kind == "chip":
-                self.emit_chip(p, run)
-            elif kind == "shape":
-                text = str(run.get("text") or common.plain([r for blk in (run.get("content") or []) for r in (blk.get("content") or [])]))
-                if text:
-                    p.add_run(text)
-            elif kind in ("footnote", "endnote", "noteRef", "footnoteRef"):
-                self.notes.reference(p, run)
+        for i, run in enumerate(runs):
+            marks = run.get("marks") or {}
+            if run.get("type") == "text" or not any(marks.get(k) for k in ("comment", "ins", "del")):
+                self.emit_run(p, run, container)
+                continue
+            ids = docx_rev.ids_of(marks.get("comment"))
+            if ids:
+                self.sync_comments(p, ids)
+                self.fresh = False
+            before = len(p._p)
+            self.emit_run(p, run, container)
+            self.review_nodes(p, list(p._p)[before:], marks)
+            if ids and i + 1 < len(runs):
+                self.sync_comments(p, docx_rev.ids_of((runs[i + 1].get("marks") or {}).get("comment")))
+
+    def review_nodes(self, p, nodes: list, marks: dict) -> None:
+        if not isinstance(marks.get("ins"), dict) and not isinstance(marks.get("del"), dict):
+            return
+        for node in nodes:
+            p._p.remove(node)
+            if isinstance(marks.get("del"), dict):
+                for tag, gone in (("w:t", "w:delText"), ("w:instrText", "w:delInstrText")):
+                    for el in list(node.iter(qn(tag))):
+                        el.tag = qn(gone)
+        for node in nodes:
+            if local(node) == "hyperlink":
+                for child in list(node):
+                    node.append(self.rev_wrap(p, child, marks, False))
+                p._p.append(node)
+            else:
+                self.rev_wrap(p, node, marks, True)
+
+    def emit_run(self, p, run: dict, container) -> None:
+        kind = run.get("type")
+        if kind == "text":
+            self.emit_text(p, run)
+        elif kind == "tab":
+            p.add_run("\t")
+        elif kind == "break":
+            p.add_run().add_break()
+        elif kind == "image":
+            self.emit_image(p, run)
+        elif kind == "math":
+            if run.get("display"):
+                p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), True)))
+            else:
+                p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), False)))
+        elif kind == "field":
+            self.emit_field(p, run)
+        elif kind == "mergefield":
+            name = str(run.get("name") or "")
+            arg = f'"{name}"' if " " in name else name
+            self.field_runs(p, f"MERGEFIELD {arg} \\* MERGEFORMAT", f"«{name}»", run.get("marks"))
+        elif kind == "bookmark":
+            name = str(run.get("name") or "")
+            if docx_rev.BOOKMARK.match(name):
+                self.bookmark_pair(p, name)
+        elif kind == "sequence":
+            self.emit_sequence(p, run)
+        elif kind == "crossRef":
+            self.emit_crossref(p, run)
+        elif kind == "control":
+            self.emit_control(p, run)
+        elif kind == "chip":
+            self.emit_chip(p, run)
+        elif kind == "shape":
+            text = str(run.get("text") or common.plain([r for blk in (run.get("content") or []) for r in (blk.get("content") or [])]))
+            if text:
+                p.add_run(text)
+        elif kind in ("footnote", "endnote", "noteRef", "footnoteRef"):
+            self.notes.reference(p, run)
 
     def emit_text(self, p, run: dict) -> None:
         marks = run.get("marks") or {}
@@ -1142,13 +1174,18 @@ class DocxWriter:
             rpr.insert(0, rs)
             content.append(r._r)
         else:
-            parts = run.get("content") if kind == "richtext" and run.get("content") else [common.text_run(text)]
+            tracked = any((c.get("marks") or {}).get(k) for c in run.get("content") or [] for k in ("ins", "del"))
+            parts = run.get("content") if (kind == "richtext" or tracked) and run.get("content") else [common.text_run(text)]
             for part in parts:
                 if part.get("type") != "text" or not part.get("text"):
                     continue
+                marks = part.get("marks") or {}
                 r = p.add_run(str(part["text"]))
-                self.mark_run(r, part.get("marks") or {})
-                content.append(r._r)
+                self.mark_run(r, marks)
+                if isinstance(marks.get("del"), dict):
+                    for t in r._r.findall(qn("w:t")):
+                        t.tag = qn("w:delText")
+                content.append(self.rev_wrap(p, r._r, marks, False))
         p._p.append(sdt)
 
     def emit_field(self, p, run: dict) -> None:
@@ -1341,6 +1378,9 @@ class DocxWriter:
                 put(trpr, "w:trHeight", TRPR_ORDER, val=twips(row["height"]), hRule="atLeast")
             if b.get("repeatHeader") and r < self.header_rows(rows):
                 put(trpr, "w:tblHeader", TRPR_ORDER)
+            for key, tag in (("rvIns", "w:ins"), ("rvDel", "w:del")):
+                if isinstance(row.get(key), dict):
+                    ins(trpr, self.rev_el(tag, row[key]), TRPR_ORDER)
         if len(t.tr_lst[0].tc_lst) == 0:
             return
 

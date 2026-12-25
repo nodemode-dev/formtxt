@@ -874,13 +874,31 @@ class Reader:
         return out
 
     def segments(self, p, part, ppr) -> dict:
-        items: list = [[]]
         state = {"check": None, "field": [], "result_link": None, "rev": {}, "bm_open": {}}
         marks_cache: dict = {}
 
+        def review() -> dict:
+            m: dict = {}
+            if self.cm_active:
+                m["comment"] = list(self.cm_active)
+            for kind in ("ins", "del"):
+                info = state["rev"].get(kind)
+                if info:
+                    m[kind] = {"id": self.rev_id(kind, info), **info}
+                else:
+                    self.rev_active.pop(kind, None)
+            return m
+
+        class Runs(list):
+            def append(self, run: dict) -> None:
+                stamp = review() if run.get("type") not in ("text", "bookmark") else None
+                super().append({**run, "marks": {**(run.get("marks") or {}), **stamp}} if stamp else run)
+
+        items: list = [Runs()]
+
         def cur() -> list:
             if not isinstance(items[-1], list):
-                items.append([])
+                items.append(Runs())
             return items[-1]
 
         def add_text(text: str, marks: dict, link: str | None) -> None:
@@ -889,17 +907,10 @@ class Reader:
             m = dict(marks)
             if link:
                 m["link"] = link
-            if self.cm_active:
-                m["comment"] = list(self.cm_active)
-                for fid in self.cm_active:
-                    if len(self.cm_quote.get(fid, "")) < 240:
-                        self.cm_quote[fid] = self.cm_quote.get(fid, "") + text
-            for kind in ("ins", "del"):
-                info = state["rev"].get(kind)
-                if info:
-                    m[kind] = {"id": self.rev_id(kind, info), **info}
-                else:
-                    self.rev_active.pop(kind, None)
+            for fid in self.cm_active:
+                if len(self.cm_quote.get(fid, "")) < 240:
+                    self.cm_quote[fid] = self.cm_quote.get(fid, "") + text
+            m.update(review())
             fmt = m.pop("fmt", None)
             if fmt:
                 m["fmt"] = {"id": self.rev_id("fmt", fmt, json.dumps(fmt["ops"], sort_keys=True)), **fmt}
@@ -930,7 +941,7 @@ class Reader:
                         f = fields.pop()
                         finish_field(f, link)
                     continue
-                if fields and t == qn("w:instrText"):
+                if fields and t in (qn("w:instrText"), qn("w:delInstrText")):
                     if fields[-1]["phase"] == "instr":
                         fields[-1]["instr"] += c.text or ""
                     continue
@@ -983,7 +994,7 @@ class Reader:
                 for c, marks in result:
                     emit_child(c, marks, url or link)
                 return
-            text = "".join(c.text or "" for c, _ in result if c.tag == qn("w:t"))
+            text = "".join(c.text or "" for c, _ in result if c.tag in (qn("w:t"), qn("w:delText")))
             parts = instr.split()
             if instr.startswith("="):
                 code = "=" + instr[1:].split("\\#")[0].strip()
@@ -1073,7 +1084,7 @@ class Reader:
             if kind == "date":
                 run["format"] = val(child(child(pr, "w:date"), "w:dateFormat")) or ""
             if kind in ("text", "richtext") and not showing:
-                skip = ("comment", "ins", "del", "fmt")
+                skip = ("comment", "fmt", *[k for k in ("ins", "del") if state["rev"].get(k)])
                 content = [common.text_run(r["text"], {k: v for k, v in r["marks"].items() if k not in skip} or None) for r in texts if r.get("marks")]
                 if any(r.get("marks") for r in content):
                     run["content"] = [common.text_run(r["text"], {k: v for k, v in (r.get("marks") or {}).items() if k not in skip} or None) for r in texts]
@@ -1333,6 +1344,11 @@ class Reader:
             height = num(val(th), 20) if th is not None else None
             if height and height > 0:
                 row_out = {"height": round(height, 2), "cells": cells}
+            for key, tag in (("rvIns", "w:ins"), ("rvDel", "w:del")):
+                change = child(r["pr"], tag)
+                if change is not None:
+                    info = self.rev_info(change)
+                    row_out[key] = {"id": self.rev_id(key, info), **info}
             rows_out.append(row_out)
         pr = child(tbl, "w:tblPr")
         sid = val(child(pr, "w:tblStyle"))

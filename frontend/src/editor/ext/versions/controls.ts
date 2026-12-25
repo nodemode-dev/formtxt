@@ -180,10 +180,10 @@ export const controlPlugin = new Plugin({
       const at = tr.mapping.map(pos);
       if (node.attrs.empty && node.textContent !== ph) {
         const rest = node.textContent.includes(ph) ? node.textContent.replace(ph, '') : node.textContent;
-        tr.replaceWith(at, at + node.nodeSize, schema.nodes.content_control.create({ ...node.attrs, empty: rest === '' }, rest ? schema.text(rest) : schema.text(ph)));
+        tr.replaceWith(at, at + node.nodeSize, schema.nodes.content_control.create({ ...node.attrs, empty: rest === '' }, rest ? schema.text(rest) : schema.text(ph), node.marks));
         changed = true;
       } else if (!node.attrs.empty && node.content.size === 0) {
-        tr.replaceWith(at, at + node.nodeSize, schema.nodes.content_control.create({ ...node.attrs, empty: true }, schema.text(ph)));
+        tr.replaceWith(at, at + node.nodeSize, schema.nodes.content_control.create({ ...node.attrs, empty: true }, schema.text(ph), node.marks));
         changed = true;
       }
       return false;
