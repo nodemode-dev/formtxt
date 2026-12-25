@@ -382,7 +382,7 @@ def build_style(ctx: Ctx, block: dict, extra_left: float = 0.0) -> tuple[Paragra
     before = props.get("spaceBefore")
     after = props.get("spaceAfter")
     st = ParagraphStyle(
-        "p", fontName=fam.faces["regular"], fontSize=size, leading=size * ls, textColor=color(str(run.get("color") or "#000000")),
+        "p", fontName=fam.faces["regular"], fontSize=size, leading=size * ls * 1.2, textColor=color(str(run.get("color") or "#000000")),
         alignment=ALIGN.get(align, TA_LEFT), leftIndent=left, rightIndent=right, firstLineIndent=float(props.get("indentFirst") or 0),
         spaceBefore=float(before if before is not None else para.get("spaceBefore") or 0),
         spaceAfter=float(after if after is not None else para.get("spaceAfter") or 0),

@@ -23,6 +23,7 @@ Last updated: 2026-12-23 · v0.42.1 has no change in the engine; the shell hides
 ## v0.43.0 · PDF export (2026-12-25)
 
 - services/printing/tagging.py :: `Tagged.getKeepWithNext` · reportlab marks a flowable it has already kept with the next one by setting `keepWithNext` on it. `Tagged` had a property of that name, which hid the mark, so a heading before a paragraph longer than a page was put together with it again and again and the export never ended, holding the print lock. Removed: the `keepWithNext` property, which returned `self.inner.getKeepWithNext()`.
+- services/printing/writer.py :: `build_style` · line spacing is a multiple of a line that is 1.2 times the font size, as the window (`editor.ts` `styleSheet`, `schema.ts` `paraAttrs`), the thumbnails and word processors have it. The PDF took it as a multiple of the font size, so its lines were a sixth closer and its pages broke elsewhere. The web page export and published pages still write the number as the CSS `line-height`; they have no pages, and the reader takes it back the same way.
 
 ## v0.42.1 · right-click in the player of an online video (2026-12-23)
 
