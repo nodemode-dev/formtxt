@@ -6,7 +6,7 @@ import olefile
 
 from app.core.ids import new_id
 from app.services import model
-from app.services.exchange import common
+from app.services.exchange import common, docx_parts
 from app.services.exchange.common import Builder
 
 HEADING = {i: f"Heading{i}" for i in range(1, 10)}
@@ -666,9 +666,20 @@ class Reader:
         return blocks
 
 
-def read(data: bytes, name: str) -> tuple[dict, dict[str, bytes]]:
+def left_out(reader: Reader) -> dict[str, int]:
+    body, objects = re.subn("\x13 *EMBED[^\x13\x15]*\x15", "", reader.text[:reader.ccp["text"]])
+    body = re.sub("\x13[^\x13\x14\x15]*", "", body).replace("\x08\x01", "\x08")
+    return {"object": objects, "picture": body.count("\x01"), "shape": body.count("\x08"), "note_ref": body.count("\x02"),
+            "text_box": int(reader.ccp["txbx"] > 0), "comments": int(reader.ccp["atn"] > 0)}
+
+
+def read(data: bytes, name: str, left: list[str] | None = None) -> tuple[dict, dict[str, bytes]]:
     try:
-        return Reader(data, name).read()
+        reader = Reader(data, name)
+        out = reader.read()
+        if left is not None:
+            left.extend(docx_parts.sentences(left_out(reader)))
+        return out
     except common.Unsupported:
         raise
     except (struct.error, IndexError, ValueError, KeyError) as exc:

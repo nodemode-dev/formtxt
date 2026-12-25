@@ -1,6 +1,7 @@
 import type { CommandRegistry } from '../../engine/registry';
 import { commands } from '../../engine/registry';
 import type { DocEditor } from '../editor';
+import { showLeftOut } from '../../ui/left-out';
 import { toast } from '../../ui/toast';
 import { clearCompat, isCompat, mountBadge, paintBadge } from './exchange/compat';
 import { FORMATS, fetchExport, pickFiles, saveBlob, sendFiles } from './exchange/transfer';
@@ -41,7 +42,8 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
       for (const e of out.errors) toast(e, 'error');
       if (out.documents.length === 1) await commands.run('file.open', { id: out.documents[0].id });
       else if (out.documents.length > 1) toast(`Added ${out.documents.length} documents to your library.`);
-      return out.documents.map((d) => ({ id: d.id, title: d.title }));
+      showLeftOut(out.documents);
+      return out.documents.map((d) => ({ id: d.id, title: d.title, leftOut: d.leftOut ?? [] }));
     },
   });
 

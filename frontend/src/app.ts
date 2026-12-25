@@ -30,6 +30,7 @@ import { Shortcuts } from './ui/shortcuts';
 import { toast } from './ui/toast';
 import { desktopEntryNotice } from './ui/desktop-entry';
 import { askClash } from './ui/save-clash';
+import { showLeftOut } from './ui/left-out';
 
 type Theme = 'dark' | 'light';
 
@@ -191,6 +192,7 @@ export async function startApp(): Promise<void> {
       for (const err of out.errors) toast(err, 'error');
       if (out.documents.length === 1) await openDocument(out.documents[0].id);
       else if (out.documents.length > 1) toast(`Added ${out.documents.length} documents to your library.`);
+      showLeftOut(out.documents);
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -210,7 +212,7 @@ export async function startApp(): Promise<void> {
   registerDemoCommands(commands, openDocument);
   startAndroid((paths) => {
     for (const path of paths) {
-      void importInbox<{ documents: DocSummary[] }>(path).then((out) => (out.documents[0] ? openDocument(out.documents[0].id) : undefined))
+      void importInbox<{ documents: DocSummary[] }>(path).then(async (out) => { if (out.documents[0]) await openDocument(out.documents[0].id); showLeftOut(out.documents); })
         .catch((e: Error) => toast(e.message, 'error'));
     }
   });

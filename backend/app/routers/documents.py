@@ -49,11 +49,12 @@ def purge(doc_id: str) -> dict:
 
 
 def _import_one(name: str, data: bytes) -> dict:
+    left: list[str] = []
     if exchange.handles(name):
-        doc, media = exchange.read(name, data)
+        doc, media = exchange.read(name, data, left)
     else:
         doc, media = intake.to_document(name or "document.txt", data), None
-    return model.summary(store.adopt(doc, media))
+    return {**model.summary(store.adopt(doc, media)), "leftOut": left}
 
 
 @router.post("/import")

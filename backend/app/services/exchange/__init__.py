@@ -56,7 +56,7 @@ def export(doc: dict, media: dict[str, bytes], fmt: str) -> tuple[bytes, str, st
     return data, FORMATS[fmt][1], f"{safe_name(str(doc.get('title') or ''))}.{fmt}"
 
 
-def read(name: str, data: bytes) -> tuple[dict, dict[str, bytes]]:
+def read(name: str, data: bytes, left: list[str] | None = None) -> tuple[dict, dict[str, bytes]]:
     kind = READABLE.get(_ext(name))
     if kind is None:
         raise Unsupported(f"{name}: FormTxt opens .ftxt, .docx, .dotx, .odt, .rtf, .html, .htm, .doc, .md and .txt files.")
@@ -79,7 +79,7 @@ def read(name: str, data: bytes) -> tuple[dict, dict[str, bytes]]:
         from app.services.exchange import md_in as reader
     else:
         from app.services.exchange import doc_in as reader
-    doc, media = reader.read(data, name)
+    doc, media = reader.read(data, name, left) if kind in ("docx", "doc") else reader.read(data, name)
     if not doc.get("title") or doc["title"] == "Imported document":
         doc["title"] = common.title_of(name)
     doc["title"] = str(doc["title"]).strip()[:200] or "Imported document"
