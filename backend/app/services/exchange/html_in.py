@@ -87,7 +87,9 @@ class Reader:
             if "footnotes" in (ol.get("class") or "").split():
                 for li in ol.findall("li"):
                     if li.get("id"):
-                        self.notes[li.get("id")] = re.sub(r"\s*Back\s*$", "","".join(li.itertext()).strip())
+                        for x in li.iter("p", "br", "div", "li"):
+                            x.text, x.tail = " " + (x.text or ""), " " + (x.tail or "")
+                        self.notes[li.get("id")] = re.sub(r"\s*Back\s*$", "", re.sub(r"[ \t\r\n]+", " ", "".join(li.itertext())).strip())
                 prev = ol.getprevious()
                 if prev is not None and prev.tag == "hr":
                     prev.getparent().remove(prev)

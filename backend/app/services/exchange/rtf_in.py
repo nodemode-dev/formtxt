@@ -330,6 +330,8 @@ class Reader:
         if dest == "footnote":
             if w == "ftnalt":
                 self.note_end = True
+            elif w in ("par", "line", "tab"):
+                self.note_text = self.note_text.rstrip() + " "
             elif w in ("pict", "fldinst") or w in SKIP_DEST:
                 frame.dest = "skip"
             return
