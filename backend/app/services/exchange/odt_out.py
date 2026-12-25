@@ -252,15 +252,28 @@ class Odt:
 
     def list_style(self, items: list[dict]) -> str:
         levels: dict[int, dict] = {}
+        schemes: dict[int, str] = {}
         for it in items:
-            levels.setdefault(max(0, min(int(it["list"].get("level", 0) or 0), 8)), it["list"])
+            lv = max(0, min(int(it["list"].get("level", 0) or 0), 8))
+            levels.setdefault(lv, it["list"])
+            schemes.setdefault(lv, common.scheme_of(it))
         name = self.new("L")
         lv_xml = []
         for lv in range(9):
             lst = levels.get(lv) or levels.get(0) or levels[min(levels)]
-            left = 36 + 18 * lv
-            props = f'<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="{pt(left)}" fo:text-indent="-18pt" fo:margin-left="{pt(left)}"/></style:list-level-properties>'
-            if lst["kind"] == "number":
+            left, hang = 36 + 18 * lv, 18
+            scheme = schemes.get(lv) or schemes.get(0) or schemes[min(schemes)]
+            if scheme:
+                hang = 11 * common.LABEL_EM[scheme][lv]
+                left = 18 * lv + hang + 3
+            props = f'<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="{pt(left)}" fo:text-indent="{pt(-hang)}" fo:margin-left="{pt(left)}"/></style:list-level-properties>'
+            if scheme:
+                fmt, text = common.MULTILEVEL[scheme][lv]
+                pre, suf = text.split("%", 1)[0], text.rsplit("%", 1)[1][1:]
+                numfmt = "" if (scheme, lv) == ("article", 1) else NUMFMT[fmt]
+                shown = f' text:display-levels="{lv + 1}"' if scheme == "legal" and lv else ""
+                lv_xml.append(f'<text:list-level-style-number text:level="{lv + 1}" style:num-format="{numfmt}" style:num-prefix={quoteattr(pre if numfmt else "")} style:num-suffix={quoteattr(suf)}{shown}>{props}</text:list-level-style-number>')
+            elif lst["kind"] == "number":
                 fmt = common.list_format(lst if lv in levels else {}, lv)
                 suf = lst.get("suffix", ".")
                 suf = "." if suf is None else suf
@@ -311,6 +324,8 @@ class Odt:
             level = min(int(check.get("level", 0) or 0), 8)
             extra = {"left": 36 + 18 * level, "first": -18}
             prefix = (chr(0x2611) if check.get("checked") else chr(0x2610)) + "<text:tab/>"
+        elif in_list and common.scheme_of(b) == "article" and int(b["list"].get("level", 0) or 0) == 1:
+            prefix = escape(str(b["list"].get("label", ""))) + "<text:tab/>"
         pname = self.para_style(b, extra)
         inner = prefix + self.inline(b.get("content") or [])
         if style.startswith("Heading") and style[7:].isdigit() and not in_list:
@@ -521,7 +536,13 @@ class Odt:
             body.append(f'<text:p text:style-name={quoteattr(self.para_style({"style": "Normal"}))}/>')
         tabw = (doc.get("settings") or {}).get("defaultTab", 36)
         default = f'<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="{pt(tabw)}"/></style:default-style>'
-        styles_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles {DECL} office:version="1.3"><office:styles>{default}{"".join(named)}</office:styles>'
+        outline = ""
+        if (doc.get("settings") or {}).get("headingNumbers"):
+            place = '<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="space"/></style:list-level-properties>'
+            outline = '<text:outline-style style:name="Outline">' + "".join(
+                f'<text:outline-level-style text:level="{n}" style:num-format="{"1" if n < 4 else ""}"' + (f' text:display-levels="{n}"' if 1 < n < 4 else "") + f'>{place}</text:outline-level-style>'
+                for n in range(1, 11)) + "</text:outline-style>"
+        styles_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles {DECL} office:version="1.3"><office:styles>{default}{"".join(named)}{outline}</office:styles>'
                       f'<office:automatic-styles>{layouts}{self.styles_auto}</office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>')
         content_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content {DECL} office:version="1.3"><office:automatic-styles>{"".join(self.auto)}</office:automatic-styles>'
                        f'<office:body><office:text>{"".join(body)}</office:text></office:body></office:document-content>')

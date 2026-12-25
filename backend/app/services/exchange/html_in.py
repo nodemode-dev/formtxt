@@ -94,6 +94,7 @@ class Reader:
                 ol.getparent().remove(ol)
         self.note_count = 0
         blocks = self.container(body)
+        common.settle_starts(blocks)
         doc["tabs"][0]["body"] = blocks or doc["tabs"][0]["body"]
         return doc, self.b.media
 
@@ -416,8 +417,8 @@ class Reader:
                 lst = {"kind": "check", "level": min(level, 8), "checked": checked == "1"}
             elif ordered:
                 lst["format"] = fmt
-                if counter == 1 and start_attr and start_attr.isdigit() and int(start_attr) != 1:
-                    lst["start"] = int(start_attr)
+                if counter == 1:
+                    lst["start"] = int(start_attr) if start_attr and start_attr.isdigit() else 1
                 if li.get("value", "").isdigit():
                     lst["start"] = int(li.get("value"))
             style = self.style_for(li, "Normal")

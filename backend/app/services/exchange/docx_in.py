@@ -128,7 +128,10 @@ class Reader:
         self.pstyles: dict[str, dict] = {}
         self.abstract: dict[str, dict[int, dict]] = {}
         self.nums: dict[str, dict] = {}
-        self.seen_levels: set[tuple[str, int]] = set()
+        self.schemes: dict[str, str] = {}
+        self.counts: dict[str, dict[int, int]] = {}
+        self.seen_nums: set[str] = set()
+        self.heading_numbers = False
         self.sect_ids: list[str] = []
         self.sect_cursor = 0
         self.section_id = ""
@@ -213,7 +216,10 @@ class Reader:
         self.section_id = self.sect_ids[0]
         docx_comments.read(self)
         self.prepass(body)
+        if self.headings_numbered(body):
+            self.heading_numbers = self.doc["settings"]["headingNumbers"] = True
         self.doc["tabs"][0]["body"] = self.blocks(list(body), self.d.part) or self.doc["tabs"][0]["body"]
+        common.settle_starts(self.doc["tabs"][0]["body"])
         for fid, quote in self.cm_quote.items():
             if fid in self.doc.get("comments", {}):
                 self.doc["comments"][fid]["quote"] = quote.strip()[:240]
@@ -357,6 +363,7 @@ class Reader:
                 levels[il] = {"fmt": val(child(lvl, "w:numFmt")) or "decimal", "text": val(child(lvl, "w:lvlText")) or "",
                               "start": int(num(val(child(lvl, "w:start"))) or 1)}
             self.abstract[a.get(qn("w:abstractNumId"))] = levels
+            self.schemes[a.get(qn("w:abstractNumId"))] = common.multilevel_of([(NUMFMT_IN.get(levels[n]["fmt"], ""), levels[n]["text"]) for n in range(9) if n in levels])
         for n in root.findall(qn("w:num")):
             over = {}
             for o in n.findall(qn("w:lvlOverride")):
@@ -387,6 +394,14 @@ class Reader:
         if lvl is None:
             return {"kind": "bullet", "level": level}
         out: dict = {"level": level}
+        counts = self.counts.setdefault(n["abstract"], {})
+        if nid not in self.seen_nums:
+            self.seen_nums.add(nid)
+            for lv in n["over"]:
+                counts.pop(lv, None)
+        counts[level] = counts[level] + 1 if level in counts else n["over"].get(level, lvl["start"])
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
         if lvl["fmt"] == "bullet":
             out["kind"] = "bullet"
             ch = lvl["text"]
@@ -402,13 +417,25 @@ class Reader:
                     out["prefix"] = pre
                 if m.group(3) != ".":
                     out["suffix"] = re.sub(r"%\d\.?", "", m.group(3))
-            key = (nid, level)
-            if key not in self.seen_levels:
-                self.seen_levels.add(key)
-                start = n["over"].get(level, lvl["start"])
-                if start != 1:
-                    out["start"] = start
+            if self.schemes.get(n["abstract"]):
+                out = {"level": level, "kind": "number", "multilevel": self.schemes[n["abstract"]]}
+            out["start"] = counts[level]
         return out
+
+    def headings_numbered(self, body) -> bool:
+        found = False
+        for p in body.iter(qn("w:p")):
+            ppr = child(p, "w:pPr")
+            sid = val(child(ppr, "w:pStyle"))
+            style = self.idmap.get(sid or "", "")
+            if style not in ("Heading1", "Heading2", "Heading3"):
+                continue
+            spr = child(child(self.pstyles.get(sid), "w:pPr"), "w:numPr")
+            n = self.nums.get(val(child(spr, "w:numId")) or "") if spr is not None and child(ppr, "w:numPr") is None else None
+            if n is None or n["over"] or self.schemes.get(n["abstract"]) != "legal" or int(val(child(spr, "w:ilvl")) or 0) != int(style[-1]) - 1:
+                return False
+            found = True
+        return found
 
     def sections(self, body) -> None:
         sps = []
@@ -780,7 +807,9 @@ class Reader:
                     cap["font"] = font
                 self.pending_cap = {"cap": cap, "text": letters.strip()}
                 return []
-        lst = self.list_of(ppr, style_el)
+        lst = None if self.heading_numbers and style in ("Heading1", "Heading2", "Heading3") else self.list_of(ppr, style_el)
+        if lst and lst.get("multilevel"):
+            props["multilevel"] = lst.pop("multilevel")
         sect = child(ppr, "w:sectPr")
         mark = child(child(ppr, "w:rPr"), "w:ins") if ppr is not None else None
         mark_del = child(child(ppr, "w:rPr"), "w:del") if ppr is not None else None

@@ -246,6 +246,57 @@ def format_number(n: int, fmt: str) -> str:
     return str(n)
 
 
+MULTILEVEL = {
+    "legal": (("decimal", "%1."), *(("decimal", ".".join(f"%{n + 1}" for n in range(level + 1))) for level in range(1, 9))),
+    "outline": (("upper-roman", "%1."), ("upper-alpha", "%2."), ("decimal", "%3."), ("lower-alpha", "%4."), ("decimal", "(%5)"),
+                ("lower-alpha", "(%6)"), ("lower-roman", "(%7)"), ("lower-alpha", "%8."), ("lower-roman", "%9.")),
+    "article": (("upper-roman", "Article %1."), ("decimal-leading-zero", "Section %1.%2"), ("lower-alpha", "(%3)"), ("lower-roman", "(%4)"),
+                ("upper-alpha", "(%5)"), ("decimal", "%6."), ("lower-alpha", "%7."), ("lower-roman", "%8."), ("decimal", "%9.")),
+}
+LABEL_EM = {"legal": (2.0, 2.8, 3.8, 4.8, 5.8, 6.8, 7.8, 8.8, 9.8), "outline": (3.0,) * 9, "article": (7.6, 8.4) + (3.0,) * 7}
+
+
+def scheme_of(block: dict) -> str:
+    scheme = (block.get("props") or {}).get("multilevel")
+    return scheme if scheme in MULTILEVEL and (block.get("list") or {}).get("kind") == "number" else ""
+
+
+def multilevel_of(levels: list[tuple[str, str]]) -> str:
+    for scheme, spec in MULTILEVEL.items():
+        strip = "." if scheme == "legal" else ""
+        if len(levels) > 2 and all(fmt == want and text.rstrip(strip) == shown.rstrip(strip) for (fmt, text), (want, shown) in zip(levels, spec)):
+            return scheme
+    return ""
+
+
+def multilevel_label(scheme: str, level: int, counts: list[int]) -> str:
+    fmt, text = MULTILEVEL[scheme][level]
+
+    def number(m: re.Match) -> str:
+        at = int(m.group(1)) - 1
+        n = counts[at] if at < len(counts) else 0
+        return (format_number(n, fmt) if at == level else str(n)) or "0"
+    return re.sub(r"%(\d)", number, text)
+
+
+def numbered_headings(blocks: list[dict], counts: list[int] | None = None) -> list[dict]:
+    counts = [0, 0, 0] if counts is None else counts
+    out = []
+    for b in blocks:
+        kind = b.get("type")
+        if kind == "paragraph" and not b.get("list") and b.get("style") in ("Heading1", "Heading2", "Heading3"):
+            level = int(b["style"][-1])
+            counts[level - 1] += 1
+            counts[level:] = [0] * (3 - level)
+            b = {**b, "content": [text_run(".".join(str(n) for n in counts[:level]) + " "), *(b.get("content") or [])]}
+        elif kind == "table":
+            b = {**b, "rows": [{**row, "cells": [{**c, "body": numbered_headings(c.get("body") or [], counts)} for c in row.get("cells") or []]} for row in b.get("rows") or []]}
+        elif kind == "component":
+            b = {**b, "content": numbered_headings(b.get("content") or [], counts)}
+        out.append(b)
+    return out
+
+
 class ListCounter:
     def __init__(self) -> None:
         self.counts: list[int] = []
@@ -253,19 +304,21 @@ class ListCounter:
     def reset(self) -> None:
         self.counts = []
 
-    def label(self, lst: dict) -> str:
-        level = max(0, int(lst.get("level", 0) or 0))
+    def label(self, lst: dict, scheme: str = "") -> str:
+        level = max(0, min(8, int(lst.get("level", 0) or 0)))
         kind = lst.get("kind")
+        del self.counts[level + 1:]
         if kind == "check":
             return chr(0x2611) if lst.get("checked") else chr(0x2610)
         if kind == "bullet":
             return str(lst.get("bullet") or ("•", "◦", "▪")[level % 3])
-        del self.counts[level + 1:]
         while len(self.counts) <= level:
             self.counts.append(0)
         if lst.get("start") is not None:
             self.counts[level] = int(lst["start"]) - 1
         self.counts[level] += 1
+        if scheme:
+            return multilevel_label(scheme, level, self.counts)
         suffix = lst.get("suffix", ".")
         return f"{lst.get('prefix', '')}{format_number(self.counts[level], list_format(lst, level))}{suffix if suffix is not None else '.'}"
 
@@ -334,17 +387,91 @@ def title_of(name: str) -> str:
     return (stem.rsplit(".", 1)[0] if "." in stem else stem).strip() or "Imported document"
 
 
+KEEPS_COUNT = ("pageBreak", "columnBreak")
+
+
+def list_shape(block: dict) -> tuple:
+    lst = block["list"]
+    scheme = scheme_of(block)
+    if scheme or lst.get("kind") != "number":
+        return lst.get("kind"), scheme, lst.get("bullet")
+    return "number", lst.get("format"), lst.get("prefix") or "", lst.get("suffix", ".")
+
+
+def renumbered(blocks: list[dict]) -> list[dict]:
+    counter = ListCounter()
+    kinds: dict[int, tuple] = {}
+    last: dict[int, int] = {}
+    begun: dict[int, int] = {}
+    out: list[dict] = []
+    for b in blocks:
+        lst = b.get("list") if b.get("type") == "paragraph" else None
+        if not lst or lst.get("kind") == "check":
+            if lst:
+                counter.label(lst)
+            elif b.get("type") not in KEEPS_COUNT:
+                counter.reset()
+            kinds, last, begun = {}, {}, {}
+            out.append(b)
+            continue
+        level = max(0, min(8, int(lst.get("level", 0) or 0)))
+        shape = list_shape(b)
+        label = counter.label(lst, scheme_of(b))
+        if kinds.setdefault(level, shape) != shape:
+            kinds, last, begun = {level: shape}, {}, {}
+        if lst.get("kind") == "number":
+            n = counter.counts[level]
+            fixed = {k: v for k, v in lst.items() if k != "start"}
+            if scheme_of(b) or lst.get("prefix") or lst.get("suffix") not in (None, "."):
+                fixed["label"] = label
+            if n !=(last[level] + 1 if level in last else begun.get(level, 1)):
+                fixed["start"] = n
+                kinds, last, begun = {level: shape}, {}, {level: n}
+            last[level] = n
+            b = {**b, "list": fixed}
+        last = {k: v for k, v in last.items() if k <= level}
+        out.append(b)
+    return out
+
+
+def settle_starts(blocks: list[dict], table: ListCounter | None = None) -> None:
+    own = ListCounter()
+    for b in blocks:
+        lst = b.get("list") if b.get("type") == "paragraph" else None
+        if lst:
+            if lst.get("kind") == "number" and lst.get("start") is not None:
+                level = max(0, min(8, int(lst.get("level", 0) or 0)))
+                if all((c.counts[level] + 1 if level < len(c.counts) else 1) == lst["start"] for c in (own, table or own)):
+                    del lst["start"]
+            own.label(lst)
+            if table:
+                table.label(lst)
+        elif b.get("type") not in KEEPS_COUNT:
+            own.reset()
+        if b.get("type") == "table":
+            shared = ListCounter()
+            for row in b.get("rows") or []:
+                for cell in row.get("cells") or []:
+                    settle_starts(cell.get("body") or [], shared)
+
+
+def css_label(label: str) -> str:
+    return "'" + label.replace("\\", "\\\\").replace("'", "\\'") + " '"
+
+
 def list_runs(blocks: list[dict]):
+    blocks = renumbered(blocks)
     i, n = 0, len(blocks)
     while i < n:
         b = blocks[i]
         if b.get("type") == "paragraph" and (b.get("list") or {}).get("kind") in ("bullet", "number"):
             run: list[dict] = []
-            kinds: dict[int, str] = {}
+            kinds: dict[int, tuple] = {}
             while i < n and blocks[i].get("type") == "paragraph" and (blocks[i].get("list") or {}).get("kind") in ("bullet", "number"):
                 lst = blocks[i]["list"]
                 lv = min(int(lst.get("level", 0) or 0), 8)
-                if kinds.setdefault(lv, lst["kind"]) != lst["kind"] or (run and lv == 0 and lst["kind"] == "number" and lst.get("start") is not None):
+                shape = list_shape(blocks[i])
+                if kinds.setdefault(lv, shape) != shape or (run and lst["kind"] == "number" and lst.get("start") is not None):
                     break
                 run.append(blocks[i])
                 i += 1

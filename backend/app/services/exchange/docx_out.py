@@ -89,6 +89,13 @@ def shd(fill: str) -> object:
     return el
 
 
+def num_pr(nid: int, level: int = 0):
+    node = OxmlElement("w:numPr")
+    put(node, "w:ilvl", ["ilvl", "numId"], val=level)
+    put(node, "w:numId", ["ilvl", "numId"], val=nid)
+    return node
+
+
 class DocxWriter:
     def __init__(self, doc: dict, media: dict[str, bytes]) -> None:
         self.src = doc
@@ -100,6 +107,7 @@ class DocxWriter:
         self.num_root = None
         self.next_abs = 1
         self.next_num = 1
+        self.heading_num = 0
         self.used_cells: set = set()
         self.pending_break = False
         self.seen_hf: set[str] = set()
@@ -178,6 +186,8 @@ class DocxWriter:
         self.metadata()
         self.setup_styles()
         self.setup_numbering()
+        if (self.src.get("settings") or {}).get("headingNumbers"):
+            self.number_headings()
         self.setup_settings()
         self.notes = notes.DocxNotes(self, self.src.get("notes") or {})
         first = self.order[0] if self.order else None
@@ -432,38 +442,64 @@ class DocxWriter:
         for child in list(self.num_root):
             self.num_root.remove(child)
 
-    def add_abstract(self, items: list[dict]) -> int:
-        levels: dict[int, dict] = {}
-        for it in items:
-            lv = min(int(it.get("level", 0) or 0), 8)
-            levels.setdefault(lv, it)
+    def add_abstract(self, levels: dict[int, dict]) -> int:
         aid = self.next_abs
         self.next_abs += 1
         lvls = []
         for lv in range(9):
-            it = levels.get(lv) or levels.get(0) or {}
+            block = levels.get(lv) or levels.get(0) or {}
+            it = block.get("list") or {}
+            scheme = common.scheme_of(block) if block else ""
             kind = it.get("kind", "bullet")
             left, hang = 720 + 360 * lv, 360
             if kind == "number":
                 fmt = common.list_format(it if lv in levels else {}, lv)
                 pre, suf = it.get("prefix", ""), it.get("suffix", ".")
                 text = f"{pre}%{lv + 1}{'.' if suf is None else suf}"
+                legal = ""
+                if scheme:
+                    fmt, text = common.MULTILEVEL[scheme][lv]
+                    legal = "<w:isLgl/>" if (scheme, lv) == ("article", 1) else ""
+                    hang = int(common.LABEL_EM[scheme][lv] * 220)
+                    left = 360 * lv + hang + 60
                 first = int(it.get("start") or 1) if lv in levels else 1
-                lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="{first}"/><w:numFmt w:val="{NUMFMT[fmt]}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+                lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="{first}"/><w:numFmt w:val="{NUMFMT[fmt]}"/>{legal}<w:lvlText w:val={quoteattr(text)}/><w:lvlJc w:val="left"/>'
                             f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr></w:lvl>')
             else:
                 ch = (it.get("bullet") if lv in levels else None) or ("•", "◦", "▪")[lv % 3]
-                from xml.sax.saxutils import quoteattr
                 lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val={quoteattr(ch)}/><w:lvlJc w:val="left"/>'
                             f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr></w:lvl>')
-        xml = f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>{"".join(lvls)}</w:abstractNum>'
-        node = parse_xml(xml)
+        self.put_abstract(aid, lvls)
+        return aid
+
+    def put_abstract(self, aid: int, lvls: list[str]) -> None:
+        node = parse_xml(f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>{"".join(lvls)}</w:abstractNum>')
         first_num = self.num_root.find(qn("w:num"))
         if first_num is not None:
             first_num.addprevious(node)
         else:
             self.num_root.append(node)
-        return aid
+
+    def number_headings(self) -> None:
+        aid = self.next_abs
+        self.next_abs += 1
+        lvls = []
+        for lv in range(9):
+            linked = f'<w:pStyle w:val="Heading{lv + 1}"/>' if lv < 3 else ""
+            text = ".".join(f"%{n + 1}" for n in range(lv + 1))
+            lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>{linked}<w:suff w:val="space"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+                        f'<w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>')
+        self.put_abstract(aid, lvls)
+        self.heading_num = self.add_num(aid)
+        for lv in range(3):
+            el = self.style_by_id(f"Heading{lv + 1}")
+            if el is None:
+                continue
+            ppr = el.find(qn("w:pPr"))
+            if ppr is None:
+                ppr = OxmlElement("w:pPr")
+                self.insert_style_child(el, ppr)
+            ins(ppr, num_pr(self.heading_num, lv), PPR_ORDER)
 
     def add_num(self, aid: int, level: int | None = None, start: int | None = None) -> int:
         nid = self.next_num
@@ -717,36 +753,52 @@ class DocxWriter:
             b = blocks[i]
             kind = b.get("type")
             if kind == "paragraph" and b.get("list"):
-                j = i
-                run = []
-                kinds: dict[int, str] = {}
-                while j < n and blocks[j].get("type") == "paragraph" and blocks[j].get("list"):
-                    lst = blocks[j]["list"]
-                    lv = min(int(lst.get("level", 0) or 0), 8)
-                    if lst.get("kind") != "check":
-                        if kinds.setdefault(lv, lst.get("kind")) != lst.get("kind") or (run and lv == 0 and lst.get("start") is not None and lst.get("kind") == "number"):
-                            break
-                    run.append(blocks[j])
+                j = i + 1
+                while j < n and (blocks[j].get("list") if blocks[j].get("type") == "paragraph" else blocks[j].get("type") in common.KEEPS_COUNT):
                     j += 1
-                self.emit_list(container, run)
+                while blocks[j - 1].get("type") != "paragraph":
+                    j -= 1
+                self.emit_list(container, blocks[i:j])
                 i = j
                 continue
             self.emit_block(container, b)
             i += 1
 
     def emit_list(self, container, items: list[dict]) -> None:
-        lists = [it["list"] for it in items]
-        aid = self.add_abstract([l for l in lists if l.get("kind") in ("bullet", "number")] or [{"kind": "bullet"}])
-        nid = self.add_num(aid)
-        for it in items:
+        counter = common.ListCounter()
+        groups: list[dict[int, dict]] = []
+        where: dict[int, int] = {}
+        for i, it in enumerate(items):
+            if it.get("type") != "paragraph" or it["list"].get("kind") == "check":
+                continue
+            level = min(int(it["list"].get("level", 0) or 0), 8)
+            shape = common.list_shape(it)
+            at = next((n for n, g in enumerate(groups) if level not in g or common.list_shape(g[level]) == shape), len(groups))
+            if at == len(groups):
+                groups.append({})
+            groups[at].setdefault(level, it)
+            where[i] = at
+        abstracts = [self.add_abstract(g) for g in groups]
+        nums = [self.add_num(aid) for aid in abstracts]
+        counts: list[dict[int, int]] = [{} for _ in groups]
+        for i, it in enumerate(items):
+            if it.get("type") != "paragraph":
+                self.emit_block(container, it)
+                continue
             lst = it["list"]
             level = min(int(lst.get("level", 0) or 0), 8)
+            counter.label(lst)
             if lst.get("kind") == "check":
                 self.emit_paragraph(container, it, None, check=lst)
                 continue
-            if lst.get("kind") == "number" and lst.get("start") is not None:
-                nid = self.add_num(aid, level, int(lst["start"]))
-            self.emit_paragraph(container, it, (nid, level))
+            at = where[i]
+            if lst.get("kind") == "number":
+                number = counter.counts[level]
+                if number != (counts[at][level] + 1 if level in counts[at] else int(groups[at][level]["list"].get("start") or 1)):
+                    nums[at] = self.add_num(abstracts[at], level, number)
+                counts[at][level] = number
+            counts[at] = {k: v for k, v in counts[at].items() if k <= level}
+            self.emit_paragraph(container, it, (nums[at], level))
 
     def emit_block(self, container, b: dict) -> None:
         kind = b.get("type")
@@ -909,6 +961,8 @@ class DocxWriter:
             level = min(int(check.get("level", 0) or 0), 8)
             props["indentLeft"] = 36 + 18 * level
             props["indentFirst"] = -18
+            if self.heading_num and style in ("Heading1", "Heading2", "Heading3"):
+                ins(ppr, num_pr(0), PPR_ORDER)
         self.apply_para(ppr, props)
         pm = self.pmark.get(b.get("id"))
         if pm:

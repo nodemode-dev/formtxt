@@ -193,25 +193,8 @@ class Rtf:
 
     def blocks(self, blocks: list[dict], in_cell: bool = False) -> str:
         out: list[str] = []
-        i, n = 0, len(blocks)
-        while i < n:
-            b = blocks[i]
-            if b.get("type") == "paragraph" and b.get("list") and b["list"].get("kind") in ("bullet", "number"):
-                j = i
-                items = []
-                kinds: dict[int, str] = {}
-                while j < n and blocks[j].get("type") == "paragraph" and blocks[j].get("list") and blocks[j]["list"].get("kind") in ("bullet", "number"):
-                    lst = blocks[j]["list"]
-                    lv = min(int(lst.get("level", 0) or 0), 8)
-                    if kinds.setdefault(lv, lst["kind"]) != lst["kind"] or (items and lv == 0 and lst.get("start") is not None and lst["kind"] == "number"):
-                        break
-                    items.append(blocks[j])
-                    j += 1
-                out.append(self.list_run(items, in_cell))
-                i = j
-                continue
-            out.append(self.block(b, in_cell))
-            i += 1
+        for kind, item in common.list_runs(blocks):
+            out.append(self.list_run(item, in_cell) if kind == "list" else self.block(item, in_cell))
         return "".join(out)
 
     def list_run(self, items: list[dict], in_cell: bool) -> str:
@@ -220,10 +203,23 @@ class Rtf:
             levels.setdefault(max(0, min(int(it["list"].get("level", 0) or 0), 8)), it["list"])
         lid = len(self.lists) + 1
         lv_defs = []
+        schemes = {max(0, min(int(it["list"].get("level", 0) or 0), 8)): common.scheme_of(it) for it in reversed(items)}
         for lv in range(9):
             lst = levels.get(lv) or levels.get(0) or levels[min(levels)]
             left, hang = 720 + 360 * lv, 360
-            if lst["kind"] == "number":
+            scheme = schemes.get(lv) or schemes.get(0) or schemes[min(schemes)]
+            if scheme:
+                fmt, shown = common.MULTILEVEL[scheme][lv]
+                hang = int(common.LABEL_EM[scheme][lv] * 220)
+                left = 360 * lv + hang + 60
+                text = re.sub(r"%(\d)", lambda m: chr(int(m.group(1)) - 1), shown)
+                hex_text = "".join(f"\\'{ord(c):02x}" for c in text)
+                places = "".join(f"\\'{at + 1:02x}" for at, c in enumerate(text) if ord(c) < 9)
+                legal = "\\levellegal1" if (scheme, lv) == ("article", 1) else ""
+                start = int(lst.get("start") or 1) if lv in levels else 1
+                lv_defs.append(f"{{\\listlevel\\levelnfc{NFC[fmt]}\\leveljc0\\levelfollow0\\levelstartat{start}{legal}{{\\leveltext\\'{len(text):02x}{hex_text};}}"
+                               f"{{\\levelnumbers{places};}}\\fi-{hang}\\li{left}}}")
+            elif lst["kind"] == "number":
                 fmt = common.list_format(lst if lv in levels else {}, lv)
                 pre, suf = lst.get("prefix", ""), lst.get("suffix", ".")
                 suf = "." if suf is None else suf
@@ -242,10 +238,13 @@ class Rtf:
         for it in items:
             lst = it["list"]
             level = max(0, min(int(lst.get("level", 0) or 0), 8))
-            label = counter.label(lst) if lst["kind"] == "number" else ("\u2022" if not lst.get("bullet") else lst["bullet"])
-            left = 720 + 360 * level
+            label = lst.get("label") or (counter.label(lst) if lst["kind"] == "number" else ("\u2022" if not lst.get("bullet") else lst["bullet"]))
+            left, hang = 720 + 360 * level, 360
+            if schemes.get(level):
+                hang = int(common.LABEL_EM[schemes[level]][level] * 220)
+                left = 360 * level + hang + 60
             sid = self.style_ids.get(it.get("style") or "Normal")
-            head = f"\\pard\\plain{self.page_break()}{f'\\s{sid}' if sid else ''}\\ls{lid}\\ilvl{level}\\fi-360\\li{left}"
+            head = f"\\pard\\plain{self.page_break()}{f'\\s{sid}' if sid else ''}\\ls{lid}\\ilvl{level}\\fi-{hang}\\li{left}"
             out.append(self.paragraph_body(it, head, f"{{\\*\\listtext {esc(label)}\\tab}}", in_cell))
         return "".join(out)
 

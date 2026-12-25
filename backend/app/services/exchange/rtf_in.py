@@ -56,7 +56,7 @@ class Reader:
         self.lists: dict[int, dict] = {}
         self.overrides: dict[int, int] = {}
         self.ov_list: int | None = None
-        self.seen: set[tuple[int, int]] = set()
+        self.list_counts: dict[int, dict[int, int]] = {}
         self.sections = [self.doc["sections"][0]]
         self.cur_sect = self.sections[0]
         self.blocks: list[dict] = []
@@ -102,6 +102,7 @@ class Reader:
         self.doc["sections"] = self.sections
         self.normalise()
         self.doc["tabs"][0]["body"] = self.blocks or self.doc["tabs"][0]["body"]
+        common.settle_starts(self.blocks)
         return self.doc, self.b.media
 
     def marks(self, frame: Frame) -> dict:
@@ -751,6 +752,8 @@ class Reader:
         if lst is not None:
             props.pop("indent", None)
             props.pop("indentFirst", None)
+            if lst.get("multilevel"):
+                props["multilevel"] = lst.pop("multilevel")
         if lst is None and runs and runs[0].get("type") == "text" and runs[0]["text"][:1] in GLYPHS:
             glyph = runs[0]["text"][0]
             rest = runs[0]["text"][1:].lstrip()
@@ -795,11 +798,14 @@ class Reader:
                 out["prefix"] = pre
             if suf != ".":
                 out["suffix"] = suf
-        key = (para["ls"], level)
-        if key not in self.seen:
-            self.seen.add(key)
-            if lv["start"] != 1:
-                out["start"] = lv["start"]
+        scheme = common.multilevel_of([(NFC_FORMAT.get(x["nfc"], ""), "".join(f"%{ord(ch) + 1}" if ord(ch) < 9 else ch for ch in x["text"][1:]).rstrip(";")) for x in levels])
+        if scheme:
+            out = {"level": level, "kind": "number", "multilevel": scheme}
+        counts = self.list_counts.setdefault(self.overrides[para["ls"]], {})
+        counts[level] = counts[level] + 1 if level in counts else lv["start"]
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
+        out["start"] = counts[level]
         return out
 
     def begin_row(self) -> None:

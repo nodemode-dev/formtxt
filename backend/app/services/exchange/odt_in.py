@@ -65,7 +65,7 @@ class Reader:
         self.cur_master = ""
         self.cur_section = self.doc["sections"][0]
         self.counts: dict[str, dict[int, int]] = {}
-        self.seen_lists: set = set()
+        self.list_counts: dict[int, int] = {}
 
     def xml(self, path: str):
         return etree.fromstring(self.z.read(path), etree.XMLParser(resolve_entities=False, no_network=True)) if path in self.z.namelist() else None
@@ -87,6 +87,7 @@ class Reader:
         body = content.find(".//" + q("office", "text"))
         blocks = self.blocks(list(body)) if body is not None else []
         self.doc["tabs"][0]["body"] = blocks or self.doc["tabs"][0]["body"]
+        common.settle_starts(blocks)
         self.strip_defaults()
         return self.doc, self.b.media
 
@@ -103,6 +104,10 @@ class Reader:
                 self.auto[name] = el
         for el in root.iter(q("text", "list-style")):
             self.list_styles[el.get(q("style", "name"))] = el
+        for el in root.iter(q("text", "outline-style")):
+            levels = [self.level_text(node) for node in el][:3]
+            if [text.rstrip(".") for fmt, text in levels if fmt == "decimal"] == ["%1", "%1.%2", "%1.%2.%3"]:
+                self.doc["settings"]["headingNumbers"] = True
         for el in root.iter(q("style", "master-page")):
             self.masters[el.get(q("style", "name"))] = el
         for el in root.iter(q("style", "page-layout")):
@@ -450,6 +455,8 @@ class Reader:
         if lst is not None:
             props.pop("indent", None)
             props.pop("indentFirst", None)
+            if lst.get("multilevel"):
+                props["multilevel"] = lst.pop("multilevel")
         out.append(common.para(fid, runs, self.cur_section["id"], props or None, lst or check))
         return out
 
@@ -525,6 +532,8 @@ class Reader:
         style_name = lst_el.get(q("text", "style-name")) or inherited_style
         ls = self.list_styles.get(style_name or "")
         out: list[dict] = []
+        if level == 0 and lst_el.get(q("text", "continue-numbering")) != "true" and not lst_el.get(q("text", "continue-list")):
+            self.list_counts = {}
         for item in lst_el:
             if item.tag not in (q("text", "list-item"), q("text", "list-header")):
                 continue
@@ -538,7 +547,14 @@ class Reader:
                     first = False
         return out
 
-    def list_info(self, ls, level: int, item, style_name: str | None) -> dict:
+    @staticmethod
+    def level_text(node) -> tuple[str, str]:
+        level = int(node.get(q("text", "level")) or 1)
+        shown = max(1, min(level, int(node.get(q("text", "display-levels")) or 1)))
+        numbers = ".".join(f"%{n}" for n in range(level - shown + 1, level + 1))
+        return FORMATS.get(node.get(q("style", "num-format")) or "", ""), f"{node.get(q('style', 'num-prefix')) or ''}{numbers}{node.get(q('style', 'num-suffix')) or ''}"
+
+    def list_info(self, ls, level: int, item, style_name: str | None) -> dict | None:
         lv = None
         if ls is not None:
             for node in ls:
@@ -552,22 +568,26 @@ class Reader:
             if ch and ch not in ("•", "●", "◦", "▪", "-", "o") and not (0xE000 <= ord(ch) <= 0xF8FF):
                 out["bullet"] = ch
             return out
+        if lv.get(q("style", "num-format")) == "":
+            return None
         out["kind"] = "number"
-        out["format"] = FORMATS.get(lv.get(q("style", "num-format"), "1"), "decimal")
-        pre, suf = lv.get(q("style", "num-prefix")) or "", lv.get(q("style", "num-suffix"))
-        if pre:
-            out["prefix"] = pre
-        if suf is not None and suf != ".":
-            out["suffix"] = suf
-        key = (style_name, level)
-        start = item.get(q("text", "start-value"))
-        if start and start.isdigit():
-            out["start"] = int(start)
-        elif key not in self.seen_lists:
-            sv = lv.get(q("text", "start-value"))
-            if sv and sv.isdigit() and int(sv) != 1:
-                out["start"] = int(sv)
-        self.seen_lists.add(key)
+        scheme = common.multilevel_of([self.level_text(node) for node in ls])
+        if scheme:
+            out["multilevel"] = scheme
+        else:
+            out["format"] = FORMATS.get(lv.get(q("style", "num-format"), "1"), "decimal")
+            pre, suf = lv.get(q("style", "num-prefix")) or "", lv.get(q("style", "num-suffix"))
+            if pre:
+                out["prefix"] = pre
+            if suf is not None and suf != ".":
+                out["suffix"] = suf
+        start = item.get(q("text", "start-value")) or ""
+        begin = lv.get(q("text", "start-value")) or ""
+        counts = self.list_counts
+        counts[level] = int(start) if start.isdigit() else counts[level] + 1 if level in counts else int(begin) if begin.isdigit() else 1
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
+        out["start"] = counts[level]
         return out
 
     def table(self, tbl) -> list[dict]:

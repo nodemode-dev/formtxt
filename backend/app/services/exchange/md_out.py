@@ -90,7 +90,7 @@ class Markdown:
             this_kind = ((b.get("list") or {}).get("kind") == "number") if is_list else False
             if prev_list and (not is_list or (this_kind != prev_kind and int((b["list"].get("level") or 0)) == 0)):
                 out.append("")
-            if not is_list:
+            if not is_list and kind not in common.KEEPS_COUNT:
                 self.counts.clear()
             prev_kind = this_kind
             chunk = self.block(b)
@@ -139,7 +139,7 @@ class Markdown:
                 for deeper in [k for k in self.counts if k > level]:
                     del self.counts[deeper]
                 return f"{'   ' * level}{cur}. {text}"
-            for deeper in [k for k in self.counts if k >= level]:
+            for deeper in [k for k in self.counts if k > level]:
                 del self.counts[deeper]
             if kind == "check":
                 return f"{pad}- [{'x' if lst.get('checked') else ' '}] {text}"

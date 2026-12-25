@@ -30,7 +30,8 @@ def export(doc: dict, media: dict[str, bytes], fmt: str) -> tuple[bytes, str, st
     from app.services import package
     doc, media = package.prune(doc, media)
     from app.services.exchange import flatten
-    doc = common.xml_safe(flatten.prepare(doc, fmt in ("docx", "dotx")))
+    counts = fmt in ("docx", "dotx", "odt") and len(common.doc_tabs(doc)) < 2
+    doc = common.xml_safe(flatten.prepare(doc, fmt in ("docx", "dotx"), counts))
     if fmt in ("docx", "dotx"):
         from app.services.exchange import docx_out
         data = docx_out.build(doc, media, fmt == "dotx")

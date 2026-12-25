@@ -66,7 +66,6 @@ class Html:
         self.media = media
         self.styles = doc.get("styles") or {}
         self.image_src = image_src or self.data_uri
-        self.counter = common.ListCounter()
         self.fn: list[tuple[str, list]] = []
         self.notes = doc.get("notes") or {}
         self.collect = False
@@ -195,13 +194,12 @@ class Html:
             while len(stack) > depth:
                 out.append(f"</li></{stack.pop()}>")
 
-        for b in blocks:
+        for b in common.renumbered(blocks):
             kind = b.get("type")
             if kind == "paragraph" and b.get("list"):
                 self.item(b, out, stack, close_to)
                 continue
             close_to(0)
-            self.counter.reset()
             out.append(self.block(b, section))
         close_to(0)
         return "".join(out)
@@ -243,6 +241,9 @@ class Html:
             attrs = ""
         if kind == "number" and lst.get("start") not in (None, 1):
             extra += f' value="{lst["start"]}"'
+        if lst.get("label"):
+            shown = "list-style-type:" + esc(common.css_label(lst["label"]))
+            attrs = attrs.replace(' style="', f' style="{shown};', 1) if ' style="' in attrs else f'{attrs} style="{shown}"'
         out.append(f"<li{extra}{attrs}>{mark}{inner}")
 
     def block(self, b: dict, section: str) -> str:

@@ -18,6 +18,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, FrameBreak, Image, NextPageTemplate, PageBreak,
                                 PageTemplate, Paragraph, Spacer, Table)
 
+from app.services.exchange import common
+
 from . import fonts
 from .charts import chart_flowable
 from .tagging import Elem, Tagged, artifact_begin, artifact_end, write_structure
@@ -391,9 +393,11 @@ def build_style(ctx: Ctx, block: dict, extra_left: float = 0.0) -> tuple[Paragra
     return st, run, para
 
 
-def list_label(ctx: Ctx, info: dict) -> str:
+def list_label(ctx: Ctx, info: dict, scheme: str = "") -> str:
     level = max(0, min(8, int(info.get("level") or 0)))
     kind = info.get("kind")
+    for deeper in range(level + 1, 9):
+        ctx.counters[deeper] = 0
     if kind == "check":
         return "[x]" if info.get("checked") else "[ ]"
     if kind == "bullet":
@@ -401,8 +405,8 @@ def list_label(ctx: Ctx, info: dict) -> str:
     if info.get("start") is not None:
         ctx.counters[level] = int(info["start"]) - 1
     ctx.counters[level] += 1
-    for deeper in range(level + 1, 9):
-        ctx.counters[deeper] = 0
+    if scheme:
+        return common.multilevel_label(scheme, level, ctx.counters)
     fmt = str(info.get("format") or ("decimal", "lower-alpha", "lower-roman")[level % 3])
     return f"{info.get('prefix') or ''}{number_text(ctx.counters[level], fmt)}{info.get('suffix') if info.get('suffix') is not None else '.'}"
 
@@ -411,8 +415,13 @@ def paragraph_flowables(ctx: Ctx, block: dict, avail: float, parent: Elem, top: 
     info = block.get("list")
     extra = 0.0
     run_base, para_base = ctx.resolve(str(block.get("style") or "Normal"))
+    scheme, room = "", 18.0
     if info:
-        extra = 18.0 * (int(info.get("level") or 0) + 1)
+        scheme = common.scheme_of(block)
+        depth = max(0, min(8, int(info.get("level") or 0)))
+        if scheme:
+            room = common.LABEL_EM[scheme][depth] * float((run_base or {}).get("size") or 11.0) + 3.0
+        extra = 18.0 * depth + room
     else:
         ctx.counters = [0] * 9
     st, run, para = build_style(ctx, block, extra)
@@ -421,12 +430,12 @@ def paragraph_flowables(ctx: Ctx, block: dict, avail: float, parent: Elem, top: 
     level = int(para.get("outlineLevel") or 0)
     text = plain_text(content)
     if info:
-        st.bulletIndent = max(0.0, st.leftIndent - 18.0)
+        st.bulletIndent = max(0.0, st.leftIndent - room)
         bullet = str(info.get("bullet") or BULLETS[int(info.get("level") or 0) % 4])
         st.bulletFontName = fam.faces["regular"] if info.get("kind") == "number" or (fam.bundled and all(fam.covers(ch) == fam.faces["regular"] for ch in bullet)) else "Helvetica"
         st.bulletFontSize = st.fontSize
         st.firstLineIndent = 0
-        label = list_label(ctx, info)
+        label = list_label(ctx, info, scheme)
     else:
         label = ""
     images = [r for r in content if r.get("type") == "image" or (r.get("type") == "shape" and ctx.drawing("shapes", shape_key(r)))]
@@ -764,6 +773,8 @@ def blocks_flowables(ctx: Ctx, body: list, avail: float, parent: Elem, top: bool
         if not isinstance(block, dict):
             continue
         t = block.get("type")
+        if t not in ("paragraph", *common.KEEPS_COUNT):
+            ctx.counters = [0] * 9
         if t == "paragraph":
             if header or text_color:
                 block = {**block, "content": [{**r, "marks": {**(r.get("marks") or {}), **({"bold": True} if header else {}), **({"color": text_color} if text_color and not (r.get("marks") or {}).get("color") else {})}} if r.get("type") == "text" else r for r in block.get("content") or []]}
@@ -818,7 +829,8 @@ class Builder:
         self.ctx.counters = [0] * 9
         flat = []
         for tab in self.doc.get("tabs") or []:
-            flat.extend(tab.get("body") or [])
+            body = tab.get("body") or []
+            flat.extend(common.numbered_headings(body) if self.settings.get("headingNumbers") else body)
         group: list = []
 
         def flush() -> None:
@@ -839,6 +851,7 @@ class Builder:
                 elif t == "columnBreak":
                     story.append(FrameBreak() if geo["cols"] > 1 else PageBreak())
                 else:
+                    self.ctx.counters = [0] * 9
                     nxt = self.by_id.get(str(block.get("next")))
                     if nxt is None:
                         continue

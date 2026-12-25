@@ -91,16 +91,20 @@ def _blocks(blocks: list[dict], section: str, counter: dict[str, int], notes: li
     return out
 
 
-def prepare(doc: dict, native: bool = False) -> dict:
+def prepare(doc: dict, native: bool = False, numbers: bool = False) -> dict:
     doc = dict(doc)
     counter: dict[str, int] = {}
     notes: list[dict] = []
     tabs = []
+    write_numbers = not numbers and bool((doc.get("settings") or {}).get("headingNumbers"))
     for tab in doc.get("tabs") or []:
         tab = dict(tab)
-        tab["body"] = _blocks(tab.get("body") or [], "", counter, notes, native)
+        body = tab.get("body") or []
+        tab["body"] = _blocks(common.numbered_headings(body) if write_numbers else body, "", counter, notes, native)
         tabs.append(tab)
     doc["tabs"] = tabs
+    if write_numbers:
+        doc["settings"] = {**doc["settings"], "headingNumbers": False}
     doc["notes"] = {
         "footnotes": {str(r.get("id") or new_id("n_")): str(r.get("note") or "") for r in notes if r["kind"] == "footnote"},
         "endnotes": {str(r.get("id") or new_id("n_")): str(r.get("note") or "") for r in notes if r["kind"] == "endnote"},

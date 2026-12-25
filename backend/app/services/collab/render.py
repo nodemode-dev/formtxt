@@ -2,6 +2,8 @@ import base64
 import html
 import re
 
+from app.services.exchange import common
+
 LINK_OK = re.compile(r"^(https?://|mailto:)", re.I)
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 FAMILY = re.compile(r"[^A-Za-z0-9 _-]")
@@ -161,14 +163,12 @@ class Renderer:
     def blocks(self, blocks: list) -> str:
         out = []
         stack: list[tuple[str, int]] = []
-        for b in blocks or []:
-            if not isinstance(b, dict):
-                continue
+        for b in common.renumbered([x for x in blocks or [] if isinstance(x, dict)]):
             lst = b.get("list") if b.get("type") == "paragraph" else None
             if lst:
                 kind = "ol" if lst.get("kind") == "number" else "ul"
                 level = max(0, min(8, int(lst.get("level") or 0)))
-                while stack and (stack[-1][1] > level or (stack[-1][1] == level and stack[-1][0] != kind)):
+                while stack and (stack[-1][1] > level or (stack[-1][1] == level and (stack[-1][0] != kind or lst.get("start") is not None))):
                     out.append(f"</li></{stack.pop()[0]}>")
                 if stack and stack[-1][1] == level:
                     out.append("</li>")
@@ -178,10 +178,13 @@ class Renderer:
                     stack.append((kind, nxt))
                     if nxt < level:
                         out.append("<li>")
-                box = ""
+                box = attrs = ""
                 if lst.get("kind") == "check":
                     box = "&#9745; " if lst.get("checked") else "&#9744; "
-                out.append(f"<li>{box}{self.inline(b.get('content') or [])}")
+                if kind == "ol":
+                    shown = esc(common.css_label(lst["label"])) if lst.get("label") else common.list_format(lst, level)
+                    attrs = f" style=\"list-style-type:{shown}\"" + (f" value=\"{int(lst['start'])}\"" if lst.get("start") is not None else "")
+                out.append(f"<li{attrs}>{box}{self.inline(b.get('content') or [])}")
                 continue
             while stack:
                 out.append(f"</li></{stack.pop()[0]}>")
@@ -296,7 +299,8 @@ def page(doc: dict, media: dict[str, bytes]) -> str:
     for i, tab in enumerate(tabs):
         if len(tabs) > 1:
             parts.append(f"<p class=\"tabtitle\">{esc(tab.get('title', ''))}</p>")
-        parts.append(r.blocks(tab.get("body") or []))
+        body = tab.get("body") or []
+        parts.append(r.blocks(common.numbered_headings(body) if (doc.get("settings") or {}).get("headingNumbers") else body))
     title = esc(doc.get("title") or "Document")
     lang = esc((doc.get("meta") or {}).get("language") or "en")
     return (

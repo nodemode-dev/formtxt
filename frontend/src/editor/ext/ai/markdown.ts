@@ -95,7 +95,9 @@ export function parseMarkdown(md: string, opts: MdOptions = {}): Block[] {
       const level = Math.min(8, Math.floor(li[1].replace(/\t/g, '    ').length / 2));
       const num = /\d/.test(li[2]);
       const chk = /^\[( |x|X)\]\s+(.*)$/.exec(li[3]);
-      const list = chk ? { kind: 'check', level, checked: chk[1].toLowerCase() === 'x' } : { kind: num ? 'number' : 'bullet', level };
+      const above = out.map((b) => (b as unknown as { list?: { kind: string; level: number } }).list).reverse().find((l) => (l?.level ?? -1) <= level);
+      const anew = num && parseInt(li[2], 10) === 1 && above?.level === level && above.kind !== 'number';
+      const list = chk ? { kind: 'check', level, checked: chk[1].toLowerCase() === 'x' } : { kind: num ? 'number' : 'bullet', level, ...(anew ? { start: 1 } : {}) };
       out.push(para('Normal', inlineRuns((chk ? chk[2] : li[3]).trim()), { list }));
       continue;
     }

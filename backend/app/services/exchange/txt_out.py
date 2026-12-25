@@ -13,7 +13,7 @@ def build(doc: dict, media: dict[str, bytes]) -> bytes:
                 text = common.plain(b.get("content"))
                 if lst:
                     level = min(int(lst.get("level", 0) or 0), 8)
-                    label = counter.label(lst)
+                    label = counter.label(lst, common.scheme_of(b))
                     lines.append(f"{indent}{'  ' * level}{label} {text}")
                     continue
                 counter.reset()
@@ -32,7 +32,8 @@ def build(doc: dict, media: dict[str, bytes]) -> bytes:
                     lines.append(indent + "\t".join(cells))
                 lines.append("")
             elif kind in ("pageBreak", "sectionBreak", "columnBreak"):
-                counter.reset()
+                if kind not in common.KEEPS_COUNT:
+                    counter.reset()
                 lines.append("")
             elif kind in ("chart", "mermaid", "diagram"):
                 blocks(common.degrade(b, ""), indent)
