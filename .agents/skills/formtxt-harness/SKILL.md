@@ -48,7 +48,7 @@ FormTxt is the Form family's document editor. This skill is for changing its cod
 
 ## Commits
 
-One author and committer, `nodemode-ai` (mackin@nodemode.ai), subject `type(scope): plain sentence (x.y.z)`, no attribution trailers.
+Subject `type(scope): plain sentence (x.y.z)`, no attribution trailers. nodemode-ai's own work has one author and committer, `nodemode-ai` (mackin@nodemode.ai); a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 
 ## Sub-skills
 

@@ -26,7 +26,7 @@ Recent examples from the history: `feat/android-suite-0.41.0`, `fix/android-buil
 
 1. `git switch main && git pull`, then `git switch -c fix/<topic>-<x.y.z>`.
 2. Read the HASHOUT log entries for the area, make hand-made surgical edits, and add a log entry.
-3. Commit in small steps: `type(scope): subject (x.y.z)`. One author and committer, `nodemode-ai <mackin@nodemode.ai>`; no attribution trailers; no emoji.
+3. Commit in small steps: `type(scope): subject (x.y.z)`. nodemode-ai's own work has one author and committer, `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased. No attribution trailers; no emoji.
 4. The last commit of a release branch is `chore(release): <version>, <summary>`, moving every version site together (listed in the wiki's Releasing page).
 5. `fpush` signs the commits, opens the pull request into `main` and merges it with a **merge commit** once the five checks (`frontend`, `backend`, `test`, `window`, `scripts`) pass. Never squash and never rebase-merge.
 6. Delete the branch after the merge.
