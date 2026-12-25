@@ -635,6 +635,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!own || !this.doc || !this.view || next.id !== own.id) return;
     const { styles, sections, settings } = this.doc;
     this.doc = next;
+    this.deletedTabs = this.deletedTabs.filter((d) => !next.tabs.some((t) => t.id === d.tab.id));
     if (!next.tabs.some((t) => t.id === this.activeTab)) this.selectTab(next.tabs[0].id);
     for (const id of [...this.states.keys()]) if (!next.tabs.some((t) => t.id === id)) this.states.delete(id);
     next.tabs.forEach((t, i) => {

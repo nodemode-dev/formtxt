@@ -4,6 +4,10 @@ type Loose = Record<string, unknown>;
 type Item = Loose & { id: string };
 
 const BREAKS = new Set(['pageBreak', 'columnBreak', 'sectionBreak']);
+const COMPUTED: Record<string, string[]> = {
+  field: ['result', 'error'], noteRef: ['n', 'text'], sequence: ['n', 'text'], crossRef: ['text'], citation: ['text'],
+  toc: ['entries'], tableOfFigures: ['entries'], index: ['entries'], bibliography: ['entries'], notes: ['entries'],
+};
 const plain = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export function alike(a: unknown, b: unknown): boolean {
@@ -73,7 +77,14 @@ function blockMap(body: Block[]): Map<string, Block> | null {
   return out;
 }
 
-const sameBlock = (a: Block, b: Block): boolean => a === b || (BREAKS.has(a.type) ? a.type === b.type : alike(a, b));
+function authored(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(authored);
+  if (!plain(v)) return v;
+  const skip = COMPUTED[String(v.type)] ?? [];
+  return Object.fromEntries(Object.entries(v).filter(([k]) => !skip.includes(k)).map(([k, x]) => [k, authored(x)]));
+}
+
+const sameBlock = (a: Block, b: Block): boolean => a === b || (BREAKS.has(a.type) ? a.type === b.type : alike(a, b) || alike(authored(a), authored(b)));
 
 function mergeBody(base: Block[], mine: Block[], theirs: Block[]): { body: Block[]; clash: boolean } {
   const b = blockMap(base), m = blockMap(mine), t = blockMap(theirs);

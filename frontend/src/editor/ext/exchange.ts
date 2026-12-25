@@ -8,7 +8,7 @@ import { showLeftOut } from '../../ui/left-out';
 import { toast } from '../../ui/toast';
 import { clearCompat, isCompat, mountBadge, paintBadge } from './exchange/compat';
 import { askNotKept, notKept } from './exchange/not-kept';
-import {FORMATS, fetchExport, pickFiles, saveBlob, sendFiles } from './exchange/transfer';
+import { FORMATS, fetchExport, pickFiles, saveBlob, sendFiles } from './exchange/transfer';
 import { onDocumentLoaded } from './plugins';
 import { addMenuItems } from './ui';
 

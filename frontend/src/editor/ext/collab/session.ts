@@ -392,7 +392,7 @@ const uiPlugin = new Plugin<UiState>({
     queueMicrotask(syncSession);
     return {
       update(v, prev) {
-        if (v.state.doc !== prev.doc) { flush(); maybeSnapshot(); }
+        if (v.state.doc !== prev.doc || collabState(v.state) !== collabState(prev)) { flush(); maybeSnapshot(); }
         if (v.state.selection !== prev.selection || v.state.doc !== prev.doc) presenceLater();
       },
     };
