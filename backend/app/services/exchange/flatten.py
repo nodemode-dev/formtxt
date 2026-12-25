@@ -66,6 +66,15 @@ def _runs(runs: list[dict], counter: dict[str, int], notes: list[dict], native: 
     return out
 
 
+def _reviewed(runs: list[dict], counter: dict[str, int], notes: list[dict], native: bool) -> list[dict]:
+    out: list[dict] = []
+    for r in runs:
+        review = {k: v for k, v in (r.get("marks") or {}).items() if k in ("ins", "del", "comment")}
+        for made in _runs([r], counter, notes, native):
+            out.append({**made, "marks": {**review, **(made.get("marks") or {})}} if review and made is not r else made)
+    return out
+
+
 def _blocks(blocks: list[dict], section: str, counter: dict[str, int], notes: list[dict], native: bool = False) -> list[dict]:
     out: list[dict] = []
     for b in blocks:
@@ -85,10 +94,8 @@ def _blocks(blocks: list[dict], section: str, counter: dict[str, int], notes: li
             out.extend(_signature(b, sec))
         elif t == "paragraph":
             b = dict(b)
-            b["content"] = _runs(b.get("content") or [], counter, notes, native)
+            b["content"] = _reviewed(b.get("content") or [], counter, notes, native)
             out.append(b)
-        elif t == "component":
-            out.extend(_blocks(b.get("content") or [], sec, counter, notes, native))
         elif t == "table":
             b = copy.copy(b)
             rows = []

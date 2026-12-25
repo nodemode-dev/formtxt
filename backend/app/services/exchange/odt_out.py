@@ -4,7 +4,7 @@ import time
 import zipfile
 from xml.sax.saxutils import escape, quoteattr
 
-from app.services.exchange import common
+from app.services.exchange import common, odt_review
 
 NS = {
     "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0", "style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
@@ -12,6 +12,7 @@ NS = {
     "draw": "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", "fo": "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
     "xlink": "http://www.w3.org/1999/xlink", "dc": "http://purl.org/dc/elements/1.1/", "meta": "urn:oasis:names:tc:opendocument:xmlns:meta:1.0",
     "svg": "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", "manifest": "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0",
+    "loext": odt_review.LOEXT_NS,
 }
 DECL = " ".join(f'xmlns:{k}="{v}"' for k, v in NS.items())
 NUMFMT = {"decimal": "1", "decimal-leading-zero": "01", "lower-alpha": "a", "upper-alpha": "A", "lower-roman": "i", "upper-roman": "I"}
@@ -60,6 +61,7 @@ class Odt:
         self.master_for: dict[str, str] = {}
         self.sec_index = 0
         self.styles_auto = ""
+        self.review = odt_review.ReviewOut(self, doc, text_xml)
 
     def new(self, prefix: str) -> str:
         self.counts[prefix] += 1
@@ -207,9 +209,6 @@ class Odt:
             body = f'<text:a xlink:type="simple" xlink:href={quoteattr(str(marks["link"]))}>{body}</text:a>'
         return body
 
-    def inline(self, runs: list[dict]) -> str:
-        return "".join(self.run(r) for r in runs or [])
-
     def run(self, r: dict) -> str:
         kind = r.get("type")
         if kind == "text":
@@ -250,7 +249,7 @@ class Odt:
 
     def blocks(self, blocks: list[dict]) -> str:
         out = []
-        for kind, item in common.list_runs(blocks):
+        for kind, item in common.list_runs(self.review.joined(blocks)):
             out.append(self.list_xml(item) if kind == "list" else self.block(item))
         return "".join(out)
 
@@ -327,11 +326,11 @@ class Odt:
         if check is not None:
             level = min(int(check.get("level", 0) or 0), 8)
             extra = {"left": 36 + 18 * level, "first": -18}
-            prefix = (chr(0x2611) if check.get("checked") else chr(0x2610)) + "<text:tab/>"
+            prefix = "" if b.get("_signed") else odt_review.check_sign(b)
         elif in_list and common.scheme_of(b) == "article" and int(b["list"].get("level", 0) or 0) == 1:
             prefix = escape(str(b["list"].get("label", ""))) + "<text:tab/>"
         pname = self.para_style(b, extra)
-        inner = prefix + self.inline(b.get("content") or [])
+        inner = prefix + self.review.inline(b.get("content") or [], b)
         if style.startswith("Heading") and style[7:].isdigit() and not in_list:
             return f'<text:h text:style-name={quoteattr(pname)} text:outline-level="{min(10, int(style[7:]))}">{inner}</text:h>'
         return f"<text:p text:style-name={quoteattr(pname)}>{inner}</text:p>"
@@ -549,7 +548,7 @@ class Odt:
         styles_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles {DECL} office:version="1.3"><office:styles>{default}{"".join(named)}{outline}</office:styles>'
                       f'<office:automatic-styles>{layouts}{self.styles_auto}</office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>')
         content_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content {DECL} office:version="1.3"><office:automatic-styles>{"".join(self.auto)}</office:automatic-styles>'
-                       f'<office:body><office:text>{"".join(body)}</office:text></office:body></office:document-content>')
+                       f'<office:body><office:text>{self.review.xml()}{"".join(body)}</office:text></office:body></office:document-content>')
         meta = doc.get("meta") or {}
         kw = meta.get("keywords")
         stamp = lambda v: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(v if isinstance(v, (int, float)) and v > 0 else time.time()))

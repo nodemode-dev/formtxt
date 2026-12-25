@@ -1,10 +1,14 @@
+import { agentActing } from '../../automation/actor';
+import type { FtxtDocument } from '../../engine/model';
 import type { CommandRegistry } from '../../engine/registry';
 import { commands } from '../../engine/registry';
+import { api } from '../../io/api';
 import type { DocEditor } from '../editor';
 import { showLeftOut } from '../../ui/left-out';
 import { toast } from '../../ui/toast';
 import { clearCompat, isCompat, mountBadge, paintBadge } from './exchange/compat';
-import { FORMATS, fetchExport, pickFiles, saveBlob, sendFiles } from './exchange/transfer';
+import { askNotKept, notKept } from './exchange/not-kept';
+import {FORMATS, fetchExport, pickFiles, saveBlob, sendFiles } from './exchange/transfer';
 import { onDocumentLoaded } from './plugins';
 import { addMenuItems } from './ui';
 
@@ -13,7 +17,7 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
     id: 'exchange.download',
     label: 'Download as',
     group: 'File',
-    description: 'Save the open document as a file: docx, dotx, odt, rtf, txt, html, md or epub. Pass an id to export a saved document instead.',
+    description: 'Save the open document as a file: docx, dotx, odt, rtf, txt, html, md or epub. Pass an id to export a saved document instead. When the format cannot hold all comments and tracked changes, notKept in the answer says what is missing.',
     params: [
       { name: 'format', type: 'string', description: 'docx, dotx, odt, rtf, txt, html, md or epub' },
       { name: 'id', type: 'string', description: 'Export a saved document by id instead of the open one' },
@@ -24,9 +28,16 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
       const id = String(p.id ?? '') || ed.docId();
       if (!id) throw new Error('Open a document first.');
       const live = p.id ? undefined : ed.current();
-      const { blob, name } = await fetchExport(id, format, live ?? undefined);
-      saveBlob(blob, name);
-      return { name, bytes: blob.size };
+      const save = async (): Promise<{ name: string; bytes: number }> => {
+        const { blob, name } = await fetchExport(id, format, live ?? undefined);
+        saveBlob(blob, name);
+        return { name, bytes: blob.size };
+      };
+      const lost = notKept(live ?? await api.get<FtxtDocument>(`/documents/${encodeURIComponent(id)}`), format);
+      if (!lost.length) return save();
+      if (agentActing()) return { ...await save(), notKept: lost };
+      askNotKept(lost, `.${format}`, () => { void save().catch((e: Error) => toast(e.message, 'error')); });
+      return false;
     },
   });
 
