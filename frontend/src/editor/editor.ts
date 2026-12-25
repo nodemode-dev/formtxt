@@ -1,7 +1,7 @@
 import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
-import { history, redo, undo } from 'prosemirror-history';
+import { history, redo, undo, undoDepth } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { EXT_ADOPTED, EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
 import type { Mark, Node as PMNode } from 'prosemirror-model';
@@ -36,7 +36,7 @@ import { chipPlugin } from './chips';
 import { sectionGeometry, sectionsKey, sectionsPlugin } from './sections';
 import { STYLE_SETS, applyStyleSet, setFonts } from './stylesets';
 import { api } from '../io/api';
-import { toast } from '../ui/toast';
+import { toast, undoToast } from '../ui/toast';
 
 export type ViewMode = 'print' | 'draft' | 'read' | 'focus';
 import { ALIGNS, hexColor, mediaUrl, schema, setMediaDocument } from './schema';
@@ -54,6 +54,8 @@ export interface EditorHooks {
   changed(doc: FtxtDocument): void;
   status(words: number): void;
 }
+
+interface DeletedTab { tab: DocTab; index: number; state: EditorState | undefined; from: string; depth: number }
 
 interface Resolved { run: RunProps & Record<string, unknown>; para: ParaProps }
 
@@ -127,6 +129,7 @@ export class DocEditor {
   private outlineFrame = 0;
   private readonly states = new Map<string, EditorState>();
   private readonly knownSections = new Map<string, Section>();
+  private deletedTabs: DeletedTab[] = [];
   private changeGroup = 1;
   private groupOpen = false;
   private pastedLists = false;
@@ -226,7 +229,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const breakKey = (cmd: Command): Command => (state, dispatch, view) => { if (!cmd(state, dispatch, view) && dispatch) toast(NO_BREAK_HERE); return true; };
     return [
       keymap({
-        'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
+        'Mod-z': this.undoLast, 'Mod-y': redo, 'Shift-Mod-z': redo,
         'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Shift-Mod-x': mark('strike'),
         'Mod-.': mark('superscript'), 'Mod-=': mark('subscript'), 'Mod-+': mark('superscript'), 'Shift-Mod-=': mark('superscript'),
         'Mod-Alt-0': setStyle('Normal'), 'Mod-Alt-1': setStyle('Heading1'), 'Mod-Alt-2': setStyle('Heading2'), 'Mod-Alt-3': setStyle('Heading3'),
@@ -271,6 +274,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     this.page.style.setProperty('--doc-accent', tpl?.accent ?? '#f97316');
     this.syncStyleOptions();
     this.states.clear();
+    this.deletedTabs = [];
     this.activeTab = doc.tabs[0].id;
     const state = this.makeState(0);
     this.states.set(this.activeTab, state);
@@ -703,12 +707,44 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   deleteTab(id: string): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     if (this.doc.tabs.length < 2) throw new Error('A document keeps at least one tab.');
+    const index = this.doc.tabs.findIndex((t) => t.id === id);
+    const tab = this.current()?.tabs[index];
+    if (!tab) throw new Error(`No tab has the id ${id}.`);
     const rest = this.doc.tabs.filter((t) => t.id !== id);
     if (id === this.activeTab) this.selectTab(rest[0].id);
-    this.doc = { ...this.doc, tabs: rest };
+    const gone: DeletedTab = { tab, index, state: this.states.get(id), from: this.activeTab, depth: this.view ? undoDepth(this.view.state) : 0 };
+    this.deletedTabs.push(gone);
+    this.doc = { ...this.doc, tabs: this.doc.tabs.filter((t) => t.id !== id) };
     this.states.delete(id);
     this.renderTabs();
     this.emitChange();
+    undoToast(`Deleted the tab "${tab.title}".`, () => this.restoreTab(gone));
+    return true;
+  }
+
+  private restoreTab(gone: DeletedTab): void {
+    if (!this.doc || !this.deletedTabs.includes(gone)) return;
+    this.deletedTabs = this.deletedTabs.filter((t) => t !== gone);
+    const tabs = [...this.doc.tabs];
+    tabs.splice(gone.index, 0, gone.tab);
+    this.doc = { ...this.doc, tabs };
+    if (gone.state) this.states.set(gone.tab.id, gone.state);
+    this.selectTab(gone.tab.id);
+    this.emitChange();
+  }
+
+  askDeleteTab(id: string): boolean {
+    const tab = this.current()?.tabs.find((t) => t.id === id);
+    if (!tab) throw new Error(`No tab has the id ${id}.`);
+    if ((this.doc?.tabs.length ?? 0) < 2) throw new Error('A document keeps at least one tab.');
+    const n = tab.body.filter((b) => b.type !== 'paragraph' || (b.content?.length ?? 0) > 0).length;
+    const d = new Dialog('Delete tab', 440);
+    const note = el('<p class="ft-note"></p>');
+    setText(note, `Delete "${tab.title}" and everything in it (${n === 1 ? '1 paragraph or object' : `${n} paragraphs and objects`})? Undo brings the tab back until you close the document.`);
+    d.body.appendChild(note);
+    const cancel = d.button('Cancel', 'ghost', () => d.close());
+    d.button('Delete tab', 'primary', () => { d.close(); this.deleteTab(id); });
+    d.open(cancel);
     return true;
   }
 
@@ -719,7 +755,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const input = el<HTMLInputElement>('<input class="ft-input" type="text" spellcheck="false">');
     input.value = tab.title;
     d.field('Name', input);
-    if ((this.doc?.tabs.length ?? 0) > 1) d.button('Delete tab', 'ghost', () => { d.close(); this.deleteTab(id); });
+    if ((this.doc?.tabs.length ?? 0) > 1) d.button('Delete tab', 'ghost', () => { d.close(); this.askDeleteTab(id); });
     d.button('Cancel', 'ghost', () => d.close());
     const ok = (): void => { d.close(); if (input.value.trim()) this.renameTab(id, input.value); };
     d.button('Rename', 'primary', ok);
@@ -848,7 +884,14 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     return ok;
   }
 
-  undo(): boolean { return this.run(undo); }
+  private readonly undoLast: Command = (state, dispatch, view) => {
+    const last = this.deletedTabs[this.deletedTabs.length - 1];
+    if (!last || state !== this.view?.state || last.from !== this.activeTab || last.depth !== undoDepth(state)) return undo(state, dispatch, view);
+    if (dispatch) this.restoreTab(last);
+    return true;
+  };
+
+  undo(): boolean { return this.run(this.undoLast); }
   redo(): boolean { return this.run(redo); }
   setMark(name: string, attrs: Record<string, unknown> | null): boolean { return this.run(setMarkValue(schema.marks[name], attrs)); }
   toggle(name: string): boolean { return this.run(mark(name)); }
@@ -1023,7 +1066,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   private splitState(): EditorState {
     const mv = this.view!;
     const viaMain = (cmd: Command): Command => () => cmd(mv.state, mv.dispatch);
-    return EditorState.create({ doc: mv.state.doc, plugins: [keymap({ 'Mod-z': viaMain(undo), 'Mod-y': viaMain(redo), 'Shift-Mod-z': viaMain(redo), 'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Mod-Alt-s': () => { this.toggleSplit(); return true; } }), keymap(baseKeymap), dropCursor(), gapCursor(), ...tablePlugins()] });
+    return EditorState.create({ doc: mv.state.doc, plugins: [keymap({ 'Mod-z': viaMain(this.undoLast), 'Mod-y': viaMain(redo), 'Shift-Mod-z': viaMain(redo), 'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Mod-Alt-s': () => { this.toggleSplit(); return true; } }), keymap(baseKeymap), dropCursor(), gapCursor(), ...tablePlugins()] });
   }
 
   private reseedSplit(): void {
