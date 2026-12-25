@@ -38,6 +38,10 @@ Last updated: 2026-12-23 · v0.42.1 has no change in the engine; the shell hides
   - Comments and deletions inside a header's text came in as part of the header; they are taken out first (`without_review`). A tab in a code block is kept.
 - services/exchange/flatten.py :: `_reviewed` · a run that becomes text for another format keeps its comment and change marks.
 
+## v0.43.0 · links in exported web pages (2026-12-25)
+
+- services/exchange/html_out.py :: `RUNS_CODE` · an exported web page or EPUB links only to addresses; the text of a link whose address is a script or inline data stays, without the link. Published pages have their own, narrower list (`LINK_OK` in services/collab/render.py). In the window a link opens apart from the document (`target="_blank"`, `rel="noopener"`), and there Chrome and WebKitGTK do not run a script address.
+
 ## v0.43.0 · notes and forms from other files (2026-12-25)
 
 - services/exchange/notes.py :: `_words`, `_note_text`; services/exchange/rtf_in.py :: `control`; services/exchange/html_in.py :: `self.notes` · a note's text is plain (`docs/FORMAT.md`), so its paragraphs, tabs and line breaks become one space each; they were left out, and the words on both sides ran together.

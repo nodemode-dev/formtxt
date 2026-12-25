@@ -11,6 +11,7 @@ LIST_STYLE = {"decimal": "decimal", "decimal-leading-zero": "decimal-leading-zer
               "lower-roman": "lower-roman", "upper-roman": "upper-roman"}
 OL_TYPE = {"decimal": "1", "lower-alpha": "a", "upper-alpha": "A", "lower-roman": "i", "upper-roman": "I"}
 BORDER = {"solid": "solid", "dashed": "dashed", "dotted": "dotted", "double": "double", "none": "none"}
+RUNS_CODE = re.compile(r"(javascript|vbscript|data):", re.I)
 
 
 def esc(text: str) -> str:
@@ -150,7 +151,7 @@ class Html:
             out = f"<i>{out}</i>"
         if m.get("bold"):
             out = f"<b>{out}</b>"
-        if m.get("link"):
+        if m.get("link") and not RUNS_CODE.match(re.sub(r"[\x00-\x20]+", "", str(m["link"]))):
             out = f'<a href={quoteattr(str(m["link"]))}>{out}</a>'
         return out
 
