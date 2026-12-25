@@ -12,7 +12,7 @@ FormTxt's native file is `.ftxt`; everything else goes through the engine's exch
 | `backend/app/services/exchange/rtf_in.py`, `rtf_out.py`, `doc_in.py` | Rich text, and legacy `.doc` (read only) |
 | `backend/app/services/exchange/html_in.py`, `html_out.py`, `md_in.py`, `md_out.py`, `txt_out.py`, `epub_out.py` | Web page, Markdown, plain text, EPUB |
 | `backend/app/services/exchange/flatten.py`, `common.py`, `notes.py` | Preparing a document for a flat format, shared helpers, footnotes and endnotes |
-| `backend/app/services/printing/writer.py`, `charts.py`, `fonts.py`, `full_fonts.py`, `tagging.py` | The PDF writer (reportlab), charts drawn into it, fonts, tagged PDF structure |
+| `backend/app/services/printing/writer.py`, `references.py`, `charts.py`, `fonts.py`, `full_fonts.py`, `tagging.py` | The PDF writer (reportlab), contents, notes and bibliographies in it, charts drawn into it, fonts, tagged PDF structure |
 | `backend/app/services/printing/pdfimport.py`, `reader.py` | Reading a PDF (pdfplumber, pypdfium2) into a document; OCR with `rapidocr_onnxruntime` when it is installed |
 | `backend/app/routers/exchange.py` | `GET /api/exchange/formats`, `GET` and `POST /api/documents/{id}/export?format=`, `POST /api/exchange/import` |
 | `backend/app/routers/printing.py` | `GET /api/documents/{id}/export.pdf`, `POST /api/print/export.pdf`, `POST /api/print/open-pdf` |
@@ -28,7 +28,7 @@ FormTxt's native file is `.ftxt`; everything else goes through the engine's exch
 
 ## How it works
 
-An export takes the document (the saved one, or the live one the window posts), drops media no run uses (`package.prune`), flattens features the target cannot hold, and calls the format's builder. An import picks the reader by extension and returns a `.ftxt` document plus its media, which the library adopts as a new document. PDF export lays out the document with reportlab, page by page, with its sections, headers, footers and charts. Opening a PDF rebuilds paragraphs, runs and tables from the text layer; pages that are only pictures are read by OCR where `rapidocr_onnxruntime` is installed, and kept as pictures otherwise.
+An export takes the document (the saved one, or the live one the window posts), drops media no run uses (`package.prune`), flattens features the target cannot hold, and calls the format's builder. An import picks the reader by extension and returns a `.ftxt` document plus its media, which the library adopts as a new document. PDF export lays out the document with reportlab, page by page, with its sections, headers, footers, charts, contents, index, bibliography, and footnotes at the foot of their page. Opening a PDF rebuilds paragraphs, runs and tables from the text layer; pages that are only pictures are read by OCR where `rapidocr_onnxruntime` is installed, and kept as pictures otherwise.
 
 ## The contract
 

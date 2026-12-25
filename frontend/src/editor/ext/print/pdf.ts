@@ -43,7 +43,7 @@ export async function exportPdf(ed: DocEditor, tagged: boolean, id: string): Pro
   try { stats = JSON.parse(res.headers.get('x-formtxt-tagged') ?? '{}') as typeof stats; } catch { void 0; }
   const pages = Number(res.headers.get('x-formtxt-pages') ?? 0);
   save(blob, name);
-  toast(notes.length ? `Saved ${name} (${pages} ${pages === 1 ? 'page' : 'pages'}). ${notes[0]}` : `Saved ${name} (${pages} ${pages === 1 ? 'page' : 'pages'}).`);
+  toast([`Saved ${name} (${pages} ${pages === 1 ? 'page' : 'pages'}).`, ...notes].join(' '));
   return { name, pages, bytes: blob.size, notes, tagged: stats };
 }
 

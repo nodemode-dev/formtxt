@@ -18,6 +18,12 @@ def _entry(e: dict, section: str) -> dict:
     return common.para("Normal", runs, section, props)
 
 
+def _signature(b: dict, section: str) -> list[dict]:
+    rule = common.para("Normal", [common.text_run("X"), {"type": "tab"}], section, {"spaceBefore": 21.0, "spaceAfter": 0.0, "tabs": [{"pos": 225.0, "align": "right", "leader": "underline"}]})
+    words = [str(b.get("signer") or "Signer"), str(b.get("title") or ""), str(b.get("instructions") or "")]
+    return [rule, *(common.para("Normal", [common.text_run(w)], section, {"spaceAfter": 0.0}) for w in words if w)]
+
+
 def _runs(runs: list[dict], counter: dict[str, int], notes: list[dict], native: bool = False) -> list[dict]:
     out: list[dict] = []
     for r in runs:
@@ -73,6 +79,10 @@ def _blocks(blocks: list[dict], section: str, counter: dict[str, int], notes: li
             out.extend(_entry(e, sec) for e in b.get("entries") or [])
         elif t == "notes":
             continue
+        elif t == "component":
+            out.extend(_blocks(b.get("content") or [], sec, counter, notes, native))
+        elif t == "signatureLine":
+            out.extend(_signature(b, sec))
         elif t == "paragraph":
             b = dict(b)
             b["content"] = _runs(b.get("content") or [], counter, notes, native)

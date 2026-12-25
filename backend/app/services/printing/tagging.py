@@ -35,6 +35,7 @@ class Tagged(Flowable):
         return w, h
 
     space: tuple[float, float] | None = None
+    names: list[str] | None = None
 
     def getSpaceBefore(self):
         return self.space[0] if self.space else self.inner.getSpaceBefore()
@@ -46,8 +47,10 @@ class Tagged(Flowable):
         return self.__dict__.get("keepWithNext", self.inner.getKeepWithNext())
 
     def split(self, aw, ah):
-        parts = self.inner.split(aw, ah)
-        return [Tagged(p, self.elem, self.outline if i == 0 else None) for i, p in enumerate(parts)]
+        parts = [Tagged(p, self.elem, self.outline if i == 0 else None) for i, p in enumerate(self.inner.split(aw, ah))]
+        if parts:
+            parts[0].names = self.names
+        return parts
 
     def minWidth(self):
         fn = getattr(self.inner, "minWidth", None)

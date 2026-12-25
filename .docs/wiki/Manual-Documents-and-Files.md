@@ -24,7 +24,7 @@ Home opens at start (Preferences, General, Show Home when FormTxt starts) and fr
 | Recover unsaved changes | Bring back changes kept after the app closed unexpectedly |
 | Home | Back to Home |
 | Download As | Word Document (.docx), Word Template (.dotx), OpenDocument Text (.odt), Rich Text Format (.rtf), Plain Text (.txt), Web Page (.html), Markdown (.md), EPUB (.epub) |
-| Export to PDF | A tagged, accessible PDF |
+| Export to PDF | A tagged, accessible PDF, with the table of contents, index, bibliography and signature lines, and footnotes at the foot of their page |
 | Convert to the current format | Bring an older document up to date |
 | Share | Share, Copy Link (anyone can view, comment or edit), Email a link, Send a copy, Email collaborators, Who is here, Publish to the web, Unpublish page, Save Page to a Folder, Allow Links on My Network, Stop Allowing Network Links |
 | Print (Ctrl P), Print without the preview | Print with a preview, or straight away |
