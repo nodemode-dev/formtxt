@@ -463,13 +463,13 @@ class Reader:
         order = [s for s in sps if s.getparent() is not body] + [s for s in sps if s.getparent() is body]
         self.sect_elements = order or [None]
         secs = []
-        for i, sp in enumerate(self.sect_elements):
-            secs.append(self.make_section(sp, i))
+        for sp in self.sect_elements:
+            secs.append(self.make_section(sp))
         self.doc["sections"] = secs
         self.sect_ids = [s["id"] for s in secs]
         self.apply_headers(secs)
 
-    def make_section(self, sp, index: int) -> dict:
+    def make_section(self, sp) -> dict:
         sec = model.default_section()
         if sp is None:
             return sec
@@ -510,11 +510,9 @@ class Reader:
         if pb is not None and len(pb):
             first = pb[0]
             sec["pageBorder"] = "double" if val(first) == "double" else "accent" if (num(first.get(qn("w:sz"))) or 0) >= 12 else "thin"
-        if index == 0:
-            bg = self.d.element.find(qn("w:background"))
-            col = val(bg, "w:color")
-            if col and re.fullmatch(r"[0-9a-fA-F]{6}", col):
-                sec["pageColor"] = "#" + col.lower()
+        col = val(self.d.element.find(qn("w:background")), "w:color")
+        if col and re.fullmatch(r"[0-9a-fA-F]{6}", col):
+            sec["pageColor"] = "#" + col.lower()
         return sec
 
     def apply_headers(self, secs: list[dict]) -> None:

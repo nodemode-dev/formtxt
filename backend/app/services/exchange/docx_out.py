@@ -567,12 +567,13 @@ class DocxWriter:
         ln = (self.src.get("settings") or {}).get("lineNumbers")
         if ln:
             put(sp, "w:lnNumType", SECT_ORDER, countBy=1, restart="newPage" if ln == "page" else "continuous")
-        if s.get("pageColor") and sec is self.d.sections[0]:
+        if s.get("pageColor") and sp is self.d.sections[0]._sectPr:
             bg = OxmlElement("w:background")
             bg.set(qn("w:color"), common.hex_color(s["pageColor"], "ffffff").upper())
             self.d.element.insert(0, bg)
-            disp = OxmlElement("w:displayBackgroundShape")
-            self.d.settings.element.insert(0, disp)
+            settings = self.d.settings.element
+            before = [i for i, el in enumerate(settings) if local(el) in ("writeProtection", "view", "zoom", "removePersonalInformation", "removeDateAndTime", "doNotDisplayPageBoundaries")]
+            settings.insert(before[-1] + 1 if before else 0, OxmlElement("w:displayBackgroundShape"))
         self.headers(sec, s)
 
     def headers(self, sec, s: dict) -> None:
