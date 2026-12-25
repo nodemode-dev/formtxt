@@ -11,7 +11,7 @@ from app.core.ids import new_id
 from app.services import model
 import json
 
-from app.services.exchange import common, docx_comments, docx_parts, docx_rev, notes, omml
+from app.services.exchange import common, docx_comments, docx_forms, docx_parts, docx_rev, notes, omml
 from app.services.exchange.common import Builder
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -228,6 +228,7 @@ class Reader:
         self.sections(body)
         self.section_id = self.sect_ids[0]
         docx_comments.read(self)
+        docx_forms.into_paragraphs(body)
         self.prepass(body)
         if self.headings_numbered(body):
             self.heading_numbers = self.doc["settings"]["headingNumbers"] = True
@@ -1154,7 +1155,7 @@ class Reader:
             run: dict = {"type": "control", "kind": kind, "title": title[:80]}
             if tg:
                 run["tag"] = tg[:60]
-            texts = [r for r in gathered if r.get("type") == "text"]
+            texts = [common.text_run(" ") if r.get("type") in ("tab", "break") else r for r in gathered if r.get("type") in ("text", "tab", "break")]
             text = "".join(r["text"] for r in texts)
             showing = child(pr, "w:showingPlcHdr") is not None
             if kind == "checkbox":

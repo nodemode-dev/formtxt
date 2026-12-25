@@ -30,6 +30,7 @@ Last updated: 2026-12-23 · v0.42.1 has no change in the engine; the shell hides
 ## v0.43.0 · notes and forms from other files (2026-12-25)
 
 - services/exchange/notes.py :: `_words`, `_note_text`; services/exchange/rtf_in.py :: `control`; services/exchange/html_in.py :: `self.notes` · a note's text is plain (`docs/FORMAT.md`), so its paragraphs, tabs and line breaks become one space each; they were left out, and the words on both sides ran together.
+- services/exchange/docx_forms.py (new) :: `into_paragraphs`, `kind_of`; services/exchange/docx_in.py :: `read`, `control_run` · Word puts a control round a whole paragraph or a table cell when it stands alone there, which is how most forms are built. The reader knew controls only between runs. Before anything is read, such a control is moved inside each paragraph it holds, so the reader for controls between runs does the rest and the paragraph keeps its style. Word leaves the type out of a rich text control, so a named control with no type counts as one, unless it is a building block, a citation, a picture or a repeating section. A control stays plain text, as before, when a control here could not hold what is in it: pictures, fields, links, nested controls, tracked changes or comments, which would be lost, or more than five paragraphs, which is a region of the document rather than an answer.
 
 ## v0.42.1 · right-click in the player of an online video (2026-12-23)
 
