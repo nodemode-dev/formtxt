@@ -25,6 +25,8 @@ The engine is the FastAPI application in `backend/app/`, on 127.0.0.1:8210. It o
 
 The window lists the library with `GET /api/documents`, opens one with `GET /api/documents/{id}`, and saves with `PUT /api/documents/{id}`; pictures go up with `POST /api/documents/{id}/media`. Deleting moves a document to the trash, from which it can be restored or purged with its versions and activity. Templates are generated into a new document by `backend/app/services/templates/generator.py`.
 
+A save names the copy it started from (`base`, the `meta.modified` the window last saw). When the file has changed since, the engine answers 412 and writes nothing; the window reads the file, merges it with its own copy (`frontend/src/io/saver.ts`, `frontend/src/engine/merge.ts`) and saves again. Only text changed on both sides is put to the person. A save without `base` is written as it comes. No path writes a file larger than FormTxt opens, and a file that cannot be read stays in the listing with `unreadable` and `reason`.
+
 Every request passes `LocalGuard`, then `WindowKeyGuard`. The window gets its key from the desktop or Android shell, or claims it once with the code `./formtxt` prints. Everything else under `/api`, reads included, needs that key. `/mcp`, `GET /api/commands` and `POST /api/reports/run` also accept the agent key, and each outside call is put to the person first.
 
 ## The contract

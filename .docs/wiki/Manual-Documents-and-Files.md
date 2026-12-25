@@ -2,13 +2,15 @@
 
 FormTxt keeps your documents in a folder on your computer (`~/FormTxt` unless you change it), as `.ftxt` files. There is no Save button to remember: every change is saved a moment after you make it, and the status bar says Saving... then Saved. Nothing leaves the computer unless you export, share or use AI.
 
+Two windows can have the same document open. What you change in one is kept when the other saves; only when the same text changed in both does FormTxt ask which to keep, and it offers to keep yours as a new document.
+
 ## Home
 
 Home opens at start (Preferences, General, Show Home when FormTxt starts) and from Window > Home or File > Home.
 
 - **New document**, with More sizes for other paper sizes, Choose files to open, and Paste text to start from text.
 - **Templates**: 39 templates in 11 categories, plus your own (Yours). Click one to preview it first.
-- **Recent documents** (See all), with Sort; pin, duplicate or delete from a document's menu.
+- **Recent documents** (See all), with Sort; pin, duplicate or delete from a document's menu. A file FormTxt cannot read stays in the list, greyed, with the reason, and its menu downloads the file as it is.
 - **Trash**: restore a document, Delete permanently, or empty it. Deleting for good also removes its versions and activity.
 - **Demos**: a report under review, a paper with references, a two-column newsletter, each opened as a new document (also Help > Demos).
 - **Use your agent**: Terminal, Claude Code and Chat shortcuts.
@@ -18,7 +20,7 @@ Home opens at start (Preferences, General, Show Home when FormTxt starts) and fr
 | Item | What it does |
 |---|---|
 | New document, New from template | Start a document |
-| Open or import file | Open a `.ftxt`, or import `.docx`, `.dotx`, `.docm`, `.odt`, `.ott`, `.rtf`, `.html`, Markdown or `.doc` as a new document |
+| Open or import file | Open a `.ftxt`, or import `.docx`, `.dotx`, `.docm`, `.odt`, `.ott`, `.rtf`, `.html`, Markdown or `.doc` as a new document. After opening a Word file, FormTxt lists what it could not keep, such as a picture in a header or an embedded file |
 | Open a PDF | Rebuild a PDF as an editable document; scanned pages are read by OCR on a computer |
 | Open Recent, Open from cloud storage | Recent documents; a cloud folder or WebDAV address set in Preferences, Save |
 | Recover unsaved changes | Bring back changes kept after the app closed unexpectedly |
