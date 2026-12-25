@@ -171,9 +171,7 @@ export function registerEditorCommands(reg: CommandRegistry, ed: DocEditor): voi
   add('insert.sectionBreak', 'Section break', 'Insert', 'Start a new section, which can have its own page size, orientation, margins, headers, footers and page numbering; start is nextPage (default), continuous, oddPage or evenPage.', (p) => {
     const start = p.start === undefined ? 'nextPage' : String(p.start);
     if (!SECTION_STARTS.includes(start)) throw new Error(`start must be one of ${SECTION_STARTS.join(', ')}.`);
-    const id = ed.insertSectionBreak();
-    if (start !== 'nextPage') ed.updateSectionById(id, { start });
-    return id;
+    return ed.insertSectionBreak(start);
   }, [{ name: 'start', type: 'string', description: 'nextPage, continuous, oddPage or evenPage' }]);
   add('layout.sectionStart', 'Section start', 'Layout', 'Where the section at the cursor starts: nextPage, continuous, oddPage or evenPage (the first section always starts the document).', (p) => {
     if (!ed.doc) throw new Error('Open a document first.');

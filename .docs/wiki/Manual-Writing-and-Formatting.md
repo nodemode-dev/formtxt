@@ -41,7 +41,7 @@ Ctrl Shift 8 starts a bulleted list, Ctrl Shift 7 a numbered one, Ctrl Shift 9 a
 
 ## Styles
 
-Headings are paragraphs with the Heading 1 to Heading 9 styles (Ctrl Alt 1 to 6 apply the first six; Ctrl Alt 0 goes back to Normal). Pressing Enter after a heading continues with that style's next style. Edit a style from the Styles gallery to change every paragraph that uses it. Headings feed the table of contents, the outline and Link to heading.
+Headings are paragraphs with the Heading 1 to Heading 9 styles (Ctrl Alt 1 to 6 apply the first six; Ctrl Alt 0 goes back to Normal). Pressing Enter after a heading continues with that style's next style. Edit a style from the Styles gallery to change every paragraph that uses it; Undo (Ctrl Z) takes back an edited style or a style set. Headings feed the table of contents, the outline and Link to heading.
 
 ## Find and replace
 

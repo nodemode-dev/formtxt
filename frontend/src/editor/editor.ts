@@ -14,6 +14,8 @@ import { el, escapeHtml, patchList, setClass, setHidden, setText, setValue } fro
 import { icon } from '../ui/icons';
 import { type CaseMode, KEEP_MARKS, NO_BREAK_HERE, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
 import { fromPM, toPM } from './convert';
+import { DocStep } from './doc-step';
+import { SYSTEM } from './ext/versions/core';
 import { collapsePlugin, expandMatch, findKey, findMatches, findPlugin, rules, uniqueIds } from './plugins';
 import type { DocTab, Section, Style } from '../engine/model';
 import { GAP, Paginator, cloneHit, pagesKey, pagesPlugin } from './pages';
@@ -124,6 +126,9 @@ export class DocEditor {
   private readonly spacingSelect: HTMLSelectElement;
   private outlineFrame = 0;
   private readonly states = new Map<string, EditorState>();
+  private readonly knownSections = new Map<string, Section>();
+  private changeGroup = 1;
+  private groupOpen = false;
   private pastedLists = false;
   activeTab = '';
   private readonly tabsList: HTMLElement;
@@ -256,7 +261,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   async load(doc: FtxtDocument): Promise<void> {
     await Promise.all([loadFonts(docFonts(doc)), JSON.stringify(doc.tabs).includes('"type":"math"') ? loadMathFonts() : Promise.resolve()]);
-    this.doc = doc;
+    this.knownSections.clear();
+    this.doc = { ...doc, sections: this.sectionsIn(doc.sections, doc.tabs) };
     setMediaDocument(doc.id);
     this.sheet.textContent = styleSheet(doc);
     this.applyGeometry();
@@ -303,9 +309,12 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
         dispatchTransaction: (tr) => {
           if (!this.view) return;
           const { state: next, transactions } = this.view.state.applyTransaction(tr);
+          const parts = transactions.flatMap((t) => t.steps).filter((s) => s instanceof DocStep);
+          for (const s of parts) if (this.doc) this.doc = s.on(this.doc);
           this.view.updateState(next);
           if (this.split) this.forwardToSplit(transactions, tr);
           this.states.set(this.activeTab, next);
+          if (parts.length) this.showParts();
           this.syncToolbar();
           if (tr.docChanged) { this.emitChange(); this.scheduleOutline(); if (!tr.getMeta(pagesKey)) { if (next.doc === tr.doc) this.paginator.scheduleEdit(tr); else this.paginator.schedule(); } if (tr.getMeta('paste') || tr.getMeta('uiEvent') === 'drop') this.adoptForeignMedia(); if (!tr.getMeta('fields') && !tr.getMeta(pagesKey)) this.scheduleFields(); }
           if (tr.getMeta(findKey) || tr.docChanged) this.syncFind();
@@ -499,35 +508,59 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   updateSectionById(id: string, patch: Partial<Section> & Record<string, unknown>, settings: Record<string, unknown> = {}): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     if (this.doc.sections[0].id === id) return this.updatePage(patch, settings);
-    this.doc = { ...this.doc, sections: this.doc.sections.map((s) => (s.id === id ? ({ ...s, ...patch } as Section) : s)), settings: { ...this.doc.settings, ...settings } };
-    this.applyGeometry();
+    this.change({ ...this.doc, sections: this.doc.sections.map((s) => (s.id === id ? ({ ...s, ...patch } as Section) : s)), settings: { ...this.doc.settings, ...settings } });
     this.paginator.layoutNow();
-    this.emitChange();
     return true;
   }
 
-  insertSectionBreak(): string {
+  private change(next: FtxtDocument, tr?: Transaction): void {
+    const step = this.doc && this.view ? DocStep.between(this.doc, next) : null;
+    this.doc = step ? step.invert().on(next) : next;
+    if (step && this.view) {
+      this.view.dispatch(tr ? tr.step(step) : this.view.state.tr.step(step).setMeta(SYSTEM, true).setMeta('composition', this.groupId()));
+      return;
+    }
+    this.showParts();
+    if (tr) this.view?.dispatch(tr); else this.emitChange();
+  }
+
+  private groupId(): number {
+    if (!this.groupOpen) {
+      this.groupOpen = true;
+      this.changeGroup++;
+      window.setTimeout(() => { this.groupOpen = false; }, 0);
+    }
+    return -this.changeGroup;
+  }
+
+  private showParts(): void {
+    if (!this.doc) return;
+    const css = styleSheet(this.doc);
+    if (this.sheet.textContent !== css) this.sheet.textContent = css;
+    this.syncStyleOptions();
+    this.applyGeometry();
+    this.paginator.schedule();
+  }
+
+  insertSectionBreak(start = 'nextPage'): string {
     if (!this.view || !this.doc) throw new Error('Open a document first.');
     const from = this.sectionById(this.currentSectionId());
     const id = `sec_${Math.random().toString(36).slice(2, 12)}`;
     const copy = JSON.parse(JSON.stringify(from)) as Section;
     delete copy.pageNumberStart;
-    this.doc = { ...this.doc, sections: [...this.doc.sections, { ...copy, id, titlePage: false }] };
     const { state } = this.view;
     const after = state.selection.$from.depth ? state.selection.$from.after(1) : state.selection.from;
     const tr = state.tr.insert(after, [schema.nodes.section_break.create({ section: id }), schema.nodes.paragraph.create()]);
     tr.setSelection(TextSelection.near(tr.doc.resolve(after + 2)));
-    this.view.dispatch(tr.scrollIntoView());
+    this.change({ ...this.doc, sections: [...this.doc.sections, { ...copy, id, titlePage: false, start }] }, tr.scrollIntoView());
     return id;
   }
 
   updatePage(section: Partial<Section> & Record<string, unknown>, settings: Record<string, unknown> = {}): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     const s = { ...this.doc.sections[0], ...section } as Section;
-    this.doc = { ...this.doc, sections: [s, ...this.doc.sections.slice(1)], settings: { ...this.doc.settings, ...settings } };
-    this.applyGeometry();
+    this.change({ ...this.doc, sections: [s, ...this.doc.sections.slice(1)], settings: { ...this.doc.settings, ...settings } });
     this.paginator.layoutNow();
-    this.emitChange();
     return true;
   }
 
@@ -558,8 +591,9 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!this.view || !this.doc) throw new Error('Open a document first.');
     const p = (style: string, text: string, extra: Record<string, unknown> = {}) => schema.nodes.paragraph.create({ style, align: 'center', ...extra }, text ? schema.text(text) : null);
     const nodes = [p('Title', title || this.doc.title, { spaceBefore: 220 }), p('Subtitle', subtitle), p('Normal', byline), schema.nodes.page_break.create()];
-    this.view.dispatch(this.view.state.tr.insert(0, nodes).scrollIntoView());
-    this.updatePage({ titlePage: true });
+    const [first, ...others] = this.doc.sections;
+    this.change({ ...this.doc, sections: [{ ...first, titlePage: true }, ...others] }, this.view.state.tr.insert(0, nodes).scrollIntoView());
+    this.paginator.layoutNow();
     return true;
   }
 
@@ -580,7 +614,16 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!this.doc || !this.view) return null;
     const section = this.doc.sections[0].id;
     const tabs = this.doc.tabs.map((t) => { const s = this.states.get(t.id); return s ? { ...t, body: fromPM(s.doc, section) } : t; });
-    return { ...this.doc, tabs };
+    return { ...this.doc, tabs, sections: this.sectionsIn(this.doc.sections, tabs) };
+  }
+
+  private sectionsIn(sections: Section[], tabs: DocTab[]): Section[] {
+    const named = tabs.flatMap((t) => t.body).filter((b) => b.type === 'sectionBreak').map((b) => (b as { next?: string }).next ?? '');
+    for (const s of sections) this.knownSections.set(s.id, s);
+    if (named.includes('')) return sections;
+    const kept = sections.filter((s, i) => i === 0 || named.includes(s.id));
+    const back = [...new Set(named)].filter((id) => !kept.some((s) => s.id === id)).flatMap((id) => this.knownSections.get(id) ?? []);
+    return kept.length === sections.length && !back.length ? sections : [...kept, ...back];
   }
 
   adoptSaved(next: FtxtDocument): void {
@@ -710,12 +753,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   setStyles(styles: Record<string, Style>): void {
     if (!this.doc) throw new Error('Open a document first.');
-    this.doc = { ...this.doc, styles };
-    this.sheet.textContent = styleSheet(this.doc);
-    this.syncStyleOptions();
-    this.syncToolbar();
-    this.paginator.schedule();
-    this.emitChange();
+    this.change({ ...this.doc, styles });
   }
 
   async applyStyleSet(id: string): Promise<string> {
@@ -793,8 +831,9 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   }
 
   private emitChange(): void {
+    const was = this.doc?.sections;
     const doc = this.current();
-    if (doc) { this.doc = doc; this.hooks.changed(doc); this.hooks.status(this.words()); }
+    if (doc) { this.doc = doc; if (doc.sections !== was) { this.applyGeometry(); this.paginator.schedule(); } this.hooks.changed(doc); this.hooks.status(this.words()); }
   }
 
   run(cmd: Command): boolean {

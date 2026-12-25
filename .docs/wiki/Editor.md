@@ -14,6 +14,7 @@ The editor is FormTxt's document surface: a ProseMirror view whose schema is sha
 | `frontend/src/editor/commands.ts`, `word-commands.ts`, `register.ts` | Editing commands and their registration in the command registry |
 | `frontend/src/editor/table.ts`, `frontend/src/editor/chart/`, `diagram.ts`, `mermaid.ts`, `math.ts`, `shape.ts`, `picture.ts`, `ink.ts` | Tables, charts, IntelligentArt diagrams, Mermaid, LaTeX equations, shapes, pictures, drawing |
 | `frontend/src/editor/fields.ts`, `chips.ts`, `blocks.ts`, `stylesets.ts`, `symbols.ts`, `emoji.ts`, `stock.ts` | Fields, smart chips, building blocks, style sets, symbols and emoji, stock pictures |
+| `frontend/src/editor/doc-step.ts` | `DocStep`: a change of styles, sections or page settings as a step of the undo history |
 | `frontend/src/editor/plugins.ts` | Input rules, unique ids, find and replace highlighting |
 | `frontend/src/editor/paste-lists.ts` | Turns the lists of pasted web pages and other word processors into list paragraphs |
 | `frontend/src/editor/dialogs.ts`, `icons-dialog.ts` | Paragraph settings, style editor, page setup, header and footer, word count; the icon picker |

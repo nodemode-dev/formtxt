@@ -12,6 +12,8 @@ The Layout tab's Page Setup group and Format > Page Setup:
 - **Line numbers**: None, Continuous, Restart Each Page.
 - **Hyphenation**: Automatic or None; Do not hyphenate this paragraph, and Insert optional hyphen (Ctrl -).
 
+Undo (Ctrl Z) takes back a change of paper, orientation, margins, columns, headers, footers, watermark and line numbers.
+
 ## Sections
 
 Insert > Break > Section Break starts a new section on the next page, continuously on the same page, or on the next even or odd page. Each section can have its own page size, orientation, margins, columns, headers, footers and page numbering (with a different first page, and different odd and even pages).
