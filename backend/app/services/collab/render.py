@@ -116,6 +116,10 @@ class Renderer:
                 text = r.get("text")
                 if text:
                     out.append(f"<span class=\"shape\">{esc(text)}</span>")
+            elif kind in ("control", "mergefield"):
+                out.extend(self.text_run(x) for x in common.field_runs(r))
+            elif kind in ("sequence", "crossRef", "citation", "linkChip"):
+                out.append(self.text_run({"text": r.get("text", ""), "marks": {"link": r.get("href")}}))
         return "".join(out)
 
     def text_run(self, r: dict) -> str:

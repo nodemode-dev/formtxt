@@ -37,6 +37,9 @@ def _runs(runs: list[dict], counter: dict[str, int], notes: list[dict], native: 
             if r.get("text"):
                 out.append(common.text_run(str(r["text"])))
             continue
+        if not native and t in ("control", "mergefield"):
+            out.extend(common.field_runs(r))
+            continue
         if t == "linkChip":
             out.append(common.text_run(str(r.get("text") or r.get("title") or r.get("href") or ""), {"link": r.get("href"), "underline": True, "color": "#0563c1"}))
             continue
@@ -74,6 +77,8 @@ def _blocks(blocks: list[dict], section: str, counter: dict[str, int], notes: li
             b = dict(b)
             b["content"] = _runs(b.get("content") or [], counter, notes, native)
             out.append(b)
+        elif t == "component":
+            out.extend(_blocks(b.get("content") or [], sec, counter, notes, native))
         elif t == "table":
             b = copy.copy(b)
             rows = []

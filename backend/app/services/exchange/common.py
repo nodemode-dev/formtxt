@@ -190,11 +190,28 @@ def resolved(styles: dict, sid: str | None) -> tuple[dict, dict]:
     return run, para_
 
 
+CONTROL_HINT = {"date": "Choose a date", "dropdown": "Choose an item", "richtext": "Click to enter formatted text"}
+
+
+def field_runs(r: dict) -> list[dict]:
+    if r.get("type") == "mergefield":
+        name = str(r.get("name") or "")
+        return [text_run(f"«{r['agg']} of {name}»" if r.get("agg") else f"«{name}»", r.get("marks"))]
+    if r.get("kind") == "checkbox":
+        return [text_run(chr(0x2611) if r.get("checked") else chr(0x2610))]
+    content = [c for c in r.get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
+    if content:
+        return content
+    return [text_run(str(r.get("text") or r.get("placeholder") or CONTROL_HINT.get(str(r.get("kind")), "Click to enter text")))]
+
+
 def plain(runs: list[dict] | None) -> str:
     out = []
     for r in runs or []:
         t = r.get("type")
-        if t == "text":
+        if t in ("control", "mergefield"):
+            out.extend(str(x.get("text", "")) for x in field_runs(r))
+        elif t == "text":
             out.append(str(r.get("text", "")))
         elif t == "tab":
             out.append("\t")
