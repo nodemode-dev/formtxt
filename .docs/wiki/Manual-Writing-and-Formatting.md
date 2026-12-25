@@ -45,7 +45,7 @@ Headings are paragraphs with the Heading 1 to Heading 9 styles (Ctrl Alt 1 to 6 
 
 ## Find and replace
 
-Ctrl F opens Find, Ctrl H opens it with Replace. Matches are highlighted on the page.
+Ctrl F opens Find, Ctrl H opens it with Replace. Matches are highlighted on the page, up to 5000 at a time (the count then says 5000+). Replace changes the highlighted match and goes on to the next one; after the last it says No more, and Next starts again at the top. All changes every match, however many there are. With Regular expression on, `$&` in the replacement stands for the match and `$1`, `$2` and `$<name>` for its groups.
 
 ## Draw
 

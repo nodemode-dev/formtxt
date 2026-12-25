@@ -14,7 +14,7 @@ import { el, escapeHtml, patchList, setClass, setHidden, setText, setValue } fro
 import { icon } from '../ui/icons';
 import { type CaseMode, KEEP_MARKS, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
 import { fromPM, toPM } from './convert';
-import { collapsePlugin, findKey, findPlugin, rules, uniqueIds } from './plugins';
+import { collapsePlugin, expandMatch, findKey, findMatches, findPlugin, rules, uniqueIds } from './plugins';
 import type { DocTab, Section, Style } from '../engine/model';
 import { GAP, Paginator, cloneHit, pagesKey, pagesPlugin } from './pages';
 import { Ruler } from './ruler';
@@ -1081,7 +1081,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!this.view) return;
     const s = findKey.getState(this.view.state);
     if (!s || !s.matches.length) return;
-    const current = (s.current + d + s.matches.length) % s.matches.length;
+    const from = s.ended ? (d > 0 ? -1 : 0) : s.current;
+    const current = (from + d + s.matches.length) % s.matches.length;
     const m = s.matches[current];
     this.view.dispatch(this.view.state.tr.setMeta(findKey, { current }).setSelection(TextSelection.create(this.view.state.doc, m.from, m.to)).scrollIntoView());
   }
@@ -1091,19 +1092,31 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (query !== undefined) this.view.dispatch(this.view.state.tr.setMeta(findKey, { query, regex: !!opts?.regex, caseSensitive: !!opts?.caseSensitive, current: 0 }));
     const s = findKey.getState(this.view.state);
     if (!s || !s.matches.length) return 0;
+    if (!all && s.ended) { toast('No more matches. Next starts again at the top.'); return 0; }
     const f = this.findInputs();
     const withText = replacement ?? f.r.value;
-    const list = all ? s.matches : [s.matches[Math.max(0, s.current)]];
-    const re = s.regex ? new RegExp(s.query, s.caseSensitive ? '' : 'i') : null;
-    const tr = this.view.state.tr;
+    const { doc, tr } = this.view.state;
+    const every = all && s.capped ? findMatches(doc, s.query, s.regex, s.caseSensitive, Infinity).matches : s.matches;
+    const list = all ? every : [s.matches[Math.max(0, s.current)]];
+    let done = 0;
     for (const m of [...list].reverse()) {
-      const found = this.view.state.doc.textBetween(m.from, m.to);
-      const text = re ? found.replace(re, withText) : withText;
-      const marks = this.view.state.doc.resolve(m.from).marksAcross(this.view.state.doc.resolve(m.to)) ?? [];
+      const $from = doc.resolve(m.from);
+      const text = s.regex ? expandMatch(withText, m.hit, !!$from.parent.type.spec.code) : withText;
+      if (!all) tr.setMeta(findKey, { after: m.from + text.length });
+      if (text === m.hit[0]) continue;
+      const marks = $from.marksAcross(doc.resolve(m.to)) ?? [];
       if (text) tr.replaceWith(m.from, m.to, schema.text(text, marks)); else tr.delete(m.from, m.to);
+      done++;
     }
     this.view.dispatch(tr.scrollIntoView());
-    return list.length;
+    if (!all) this.showMatch();
+    return done;
+  }
+
+  private showMatch(): void {
+    const s = this.view ? findKey.getState(this.view.state) : undefined;
+    const m = s?.matches[s.current];
+    if (this.view && s && m && !s.ended) this.view.dispatch(this.view.state.tr.setSelection(TextSelection.create(this.view.state.doc, m.from, m.to)).scrollIntoView());
   }
 
   private syncFind(): void {
@@ -1111,6 +1124,6 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const s = findKey.getState(this.view.state);
     const count = this.findBox.querySelector('.ft-find-count') as HTMLElement;
     if (!s || !s.query) { setText(count, ''); return; }
-    setText(count, s.error ? 'Invalid pattern' : s.matches.length ? `${s.current + 1} of ${s.matches.length}` : 'No results');
+    setText(count, s.error ? 'Invalid pattern' : s.ended ? 'No more' : s.matches.length ? `${s.current + 1} of ${s.matches.length}${s.capped ? '+' : ''}` : 'No results');
   }
 }
