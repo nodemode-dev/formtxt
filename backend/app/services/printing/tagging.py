@@ -43,11 +43,7 @@ class Tagged(Flowable):
         return self.space[1] if self.space else self.inner.getSpaceAfter()
 
     def getKeepWithNext(self):
-        return self.inner.getKeepWithNext()
-
-    @property
-    def keepWithNext(self):
-        return self.inner.getKeepWithNext()
+        return self.__dict__.get("keepWithNext", self.inner.getKeepWithNext())
 
     def split(self, aw, ah):
         parts = self.inner.split(aw, ah)
