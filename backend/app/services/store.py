@@ -70,6 +70,13 @@ def load(doc_id: str) -> tuple[dict, dict[str, bytes]]:
     return package.unpack(path.read_bytes())
 
 
+def raw(doc_id: str) -> bytes:
+    path = _path(doc_id)
+    if not path.is_file():
+        raise NotFound(doc_id)
+    return path.read_bytes()
+
+
 def save(doc: dict, media: dict[str, bytes] | None = None, base: float = 0.0, window: str = "") -> dict:
     model.validate(doc)
     path = _path(doc["id"])
@@ -84,22 +91,38 @@ def save(doc: dict, media: dict[str, bytes] | None = None, base: float = 0.0, wi
                 raise Stale(doc["id"], _writers_since(doc["id"], base))
             kept = held if kept is None else kept
         doc.setdefault("meta", {})["modified"] = time.time()
-        data = package.pack(doc, kept)
+        try:
+            data = package.pack(doc, kept)
+        except package.TooLarge:
+            data = package.pack(*package.prune(doc, kept))
         _write(path, data)
         _note_writer(doc["id"], was, doc["meta"]["modified"], window)
     versions.after_save(doc, data)
     return model.summary(doc, len(data))
 
 
+def _unreadable_row(path: Path, data: bytes, exc: Exception) -> dict | None:
+    try:
+        at = path.stat()
+    except OSError:
+        return None
+    if not is_id(path.stem, "d_"):
+        return None
+    reason = str(exc) if isinstance(exc, model.InvalidDocument) else "the file is damaged or could not be read"
+    return {"id": path.stem, "title": package.title_in(data) or path.name, "modified": at.st_mtime, "created": at.st_mtime, "words": 0, "bytes": at.st_size,
+            "page": {"size": "letter", "width": 612.0, "height": 792.0, "orientation": "portrait"}, "unreadable": True, "reason": reason}
+
+
 def listing(folder: Path | None = None) -> list[dict]:
     out = []
     for path in (folder or config.documents_dir()).glob(f"d_*{EXT}"):
+        data = b""
         try:
             data = path.read_bytes()
             doc, _ = package.unpack(data)
             out.append(package.flag(model.summary(doc, len(data)), data))
-        except (OSError, ValueError) as exc:
-            row = package.locked_row(exc)
+        except Exception as exc:
+            row = package.locked_row(exc) or _unreadable_row(path, data, exc)
             if row:
                 out.append(row)
     return sorted(out, key=lambda s: s["modified"], reverse=True)

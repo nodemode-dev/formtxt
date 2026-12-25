@@ -74,6 +74,10 @@ function ago(seconds: number): string {
   return new Date(seconds * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+function cannotOpen(d: DocSummary): string {
+  return `cannot be opened: ${d.reason ?? 'the file could not be read'}.`;
+}
+
 function greeting(): string {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -329,7 +333,11 @@ ${backstageMarkup()}
       else if (a === 'paste') this.pasteText();
       else if (a === 'prefs') this.hooks.preferences();
       else if (a === 'local') toast('Your documents and templates stay in your FormTxt folder on this computer.');
-      if (card?.dataset.doc) this.hooks.openDocument(card.dataset.doc);
+      if (card?.dataset.doc) {
+        const d = this.docs.find((x) => x.id === card.dataset.doc);
+        if (d?.unreadable) toast(`"${d.title}" ${cannotOpen(d)} The file is still in your FormTxt folder; right-click it here to download it.`, 'error');
+        else this.hooks.openDocument(card.dataset.doc);
+      }
       if (card?.dataset.template) {
         const tpl = this.templates.find((x) => x.id === card.dataset.template);
         if (tpl) this.preview.show(tpl);
@@ -488,7 +496,17 @@ ${backstageMarkup()}
     const ids = this.selected.has(id) && this.selected.size > 1 ? [...this.selected] : [id];
     const many = ids.length > 1;
     const rows: Array<[string, () => void]> = [];
-    if (!many) {
+    const bad = this.docs.find((d) => d.id === id && d.unreadable);
+    if (!many && bad) {
+      rows.push(['Download the file', () => {
+        const a = el<HTMLAnchorElement>('<a hidden></a>');
+        a.href = signedUrl(`/api/documents/${encodeURIComponent(id)}/download`);
+        a.download = `${bad.title.replace(/\.ftxt$/, '')}.ftxt`;
+        this.root.append(a);
+        a.click();
+        a.remove();
+      }]);
+    } else if (!many) {
       rows.push(['Open', () => this.hooks.openDocument(id)]);
       rows.push(['Duplicate', () => { void api.post(`/documents/${id}/duplicate`).then(() => this.load()).then(() => toast('Duplicated.')).catch((e: Error) => toast(`Could not duplicate: ${e.message}`, 'error')); }]);
       rows.push(['Save as template', () => this.saveAsTemplate(id)]);
@@ -727,6 +745,8 @@ ${backstageMarkup()}
       setClass(n, 'is-pinned', this.pinned.includes(d.id));
       setClass(n, 'is-locked', !!d.locked);
       if (d.locked) setText(n.querySelector('.ft-card-meta'), `Locked with a password · ${ago(d.modified)}`);
+      setClass(n, 'is-unreadable', !!d.unreadable);
+      if (d.unreadable) { setText(n.querySelector('.ft-card-meta'), `This file ${cannotOpen(d)}`); return; }
       const img = n.querySelector('img') as HTMLImageElement;
       const src = signedUrl(`/api/documents/${d.id}/thumb.svg?v=${encodeURIComponent(String(d.modified))}`);
       if (img.getAttribute('src') !== src) img.src = src;

@@ -92,4 +92,6 @@ export interface DocSummary {
   deletedAt?: number;
   locked?: boolean;
   leftOut?: string[];
+  unreadable?: boolean;
+  reason?: string;
 }

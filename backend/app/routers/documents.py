@@ -160,11 +160,15 @@ def copy_open(doc_id: str, body: Copy) -> dict:
 def download(doc_id: str) -> Response:
     try:
         doc, media = store.load(doc_id)
+        data = package.pack(*package.prune(doc, media))
+        title = doc["title"]
     except store.NotFound:
         raise _missing(doc_id)
-    name = "".join(c for c in doc["title"] if c.isalnum() or c in " -_").strip() or "document"
-    doc, media = package.prune(doc, media)
-    return Response(package.pack(doc, media), media_type=package.MIMETYPE,
+    except model.InvalidDocument:
+        data = store.raw(doc_id)
+        title = package.title_in(data)
+    name = "".join(c for c in title if c.isalnum() or c in " -_").strip() or "document"
+    return Response(data, media_type=package.MIMETYPE,
                     headers={"content-disposition": f'attachment; filename*=UTF-8\'\'{quote(name + ".ftxt")}; filename="{name.encode("ascii", "ignore").decode().strip() or "document"}.ftxt"'})
 
 
@@ -211,6 +215,9 @@ async def add_media(doc_id: str, files: list[UploadFile] = File(...)) -> dict:
             await asyncio.to_thread(store.add_media, doc_id, name, data)
         except store.NotFound:
             raise _missing(doc_id)
+        except package.TooLarge as exc:
+            errors.append(f"{f.filename}: {exc}")
+            continue
         added.append({"name": name, "type": kind[1], "bytes": len(data), "source": (f.filename or "")[:200]})
     return {"media": added, "errors": errors}
 

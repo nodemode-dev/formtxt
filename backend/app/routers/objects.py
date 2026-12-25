@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.core import config
-from app.services import objects_files, objects_fonts, objects_source, objects_video, store
+from app.services import objects_files, objects_fonts, objects_source, objects_video, package, store
 
 router = APIRouter(prefix="/objects", tags=["objects"])
 
@@ -74,6 +74,8 @@ async def add_files(doc_id: str, files: list[UploadFile] = File(...)) -> dict:
             added.append(await asyncio.to_thread(objects_files.add, doc_id, f.filename or "file", data))
         except objects_files.FileError as exc:
             errors.append(str(exc))
+        except package.TooLarge as exc:
+            errors.append(f"{f.filename}: {exc}")
         except store.NotFound:
             raise HTTPException(404, f"No document has the id {doc_id}.")
     if not added and errors:

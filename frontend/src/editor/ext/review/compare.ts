@@ -10,7 +10,7 @@ import { REVIEW_META } from './comments';
 
 export type CompareMode = 'compare' | 'suggest' | 'combine';
 
-interface Row { id: string; title: string }
+interface Row { id: string; title: string; unreadable?: boolean }
 
 const TEXT: Record<CompareMode, { title: string; action: string; note: string }> = {
   compare: { title: 'Compare documents', action: 'Compare', note: 'Creates a new document that shows every difference as a tracked insertion or deletion by the other document\'s author. This document is not changed.' },
@@ -21,7 +21,7 @@ const TEXT: Record<CompareMode, { title: string; action: string; note: string }>
 export async function listOthers(): Promise<Row[]> {
   const r = await api.get<{ documents: Row[] }>('/documents');
   const self = ed().docId();
-  return r.documents.filter((d) => d.id !== self).map((d) => ({ id: d.id, title: d.title }));
+  return r.documents.filter((d) => d.id !== self && !d.unreadable).map((d) => ({ id: d.id, title: d.title }));
 }
 
 function applyDocument(nd: FtxtDocument): void {

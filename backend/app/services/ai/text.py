@@ -77,7 +77,7 @@ def search(q: str, limit: int = 20, skip: str = "") -> list[dict]:
     terms = [t for t in re.split(r"\s+", q.lower().strip()) if t]
     rows = []
     for row in store.listing()[:600]:
-        if row["id"] == skip:
+        if row["id"] == skip or row.get("unreadable"):
             continue
         title = str(row["title"])
         if not terms:

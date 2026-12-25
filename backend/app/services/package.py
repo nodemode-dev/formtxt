@@ -1,12 +1,19 @@
 import io
 import json
 import zipfile
+import zlib
 
 from app.core import config
 from app.services import model
 
 MIMETYPE = "application/x-formtxt"
 DOCUMENT = "document.json"
+
+
+class TooLarge(model.InvalidDocument):
+    def __init__(self) -> None:
+        super().__init__(f"This would make the document larger than {config.MAX_DOCUMENT_BYTES // (1024 * 1024)} MB, the most FormTxt opens, so it was not saved. "
+                         "Smaller pictures take less room, and Duplicate on the Home page makes a copy without the pictures that are no longer in the document.")
 
 
 def pack(doc: dict, media: dict[str, bytes] | None = None) -> bytes:
@@ -17,7 +24,20 @@ def pack(doc: dict, media: dict[str, bytes] | None = None) -> bytes:
         z.writestr(DOCUMENT, json.dumps(doc, ensure_ascii=False, separators=(",", ":")), compress_type=zipfile.ZIP_DEFLATED)
         for name, data in (media or {}).items():
             z.writestr(f"media/{name}", data, compress_type=zipfile.ZIP_STORED)
+        total = sum(i.file_size for i in z.infolist())
+    if max(total, buf.tell()) > config.MAX_DOCUMENT_BYTES:
+        raise TooLarge()
     return buf.getvalue()
+
+
+def title_in(data: bytes) -> str:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if z.getinfo(DOCUMENT).file_size <= config.MAX_DOCUMENT_BYTES:
+                return str(json.loads(z.read(DOCUMENT).decode("utf-8")).get("title") or "")[:200]
+    except (zipfile.BadZipFile, KeyError, ValueError, AttributeError, OSError, EOFError, zlib.error):
+        pass
+    return ""
 
 
 def referenced(doc: dict) -> set[str]:
