@@ -3,6 +3,7 @@ import { registerDemoCommands } from './demos';
 import type { DocSummary, FtxtDocument } from './engine/model';
 import { commands } from './engine/registry';
 import { api, type TemplateSummary } from './io/api';
+import { askOnCloseAgain, onWindowClose } from './io/close-wait';
 import { SaveClash, bindSaver, clashing, noteOpened, saveDocument } from './io/saver';
 import { loadWindowKey } from './io/window-key';
 import { delayedIndicator, mountOnce, q, revealApp, setHidden } from './ui/dom';
@@ -16,7 +17,7 @@ import { registerEditorCommands } from './editor/register';
 import { registerExtensions } from './editor/ext/index';
 import { registerWordCommands } from './editor/word-commands';
 import { unlockDocument } from './editor/ext/versions';
-import { forgetRecovery } from './editor/ext/versions/props';
+import { dropUnloadCopy, forgetRecovery, keepUnloadCopy } from './editor/ext/versions/props';
 import { connectBridge } from './automation/bridge';
 import { noteEdit, takeEditor } from './automation/actor';
 import { CommandPalette } from './ui/palette';
@@ -81,6 +82,7 @@ export async function startApp(): Promise<void> {
   let saving: Promise<void> = Promise.resolve();
   let pending: FtxtDocument | null = null;
   let inFlight = 0;
+  let failed = false;
   const flush = (keep = false): Promise<void> => {
     window.clearTimeout(saveTimer);
     const doc = pending;
@@ -89,10 +91,12 @@ export async function startApp(): Promise<void> {
     const by = takeEditor();
     inFlight++;
     saving = saveDocument(doc, by, keep).then((s) => {
-      if (editor.doc?.id === s.id) editor.doc.meta.modified = s.modified;
+      if (editor.doc?.id === s.id) { editor.doc.meta.modified = s.modified; failed = false; }
+      dropUnloadCopy(s.id);
+      askOnCloseAgain();
       if (!pending) { shell?.status.setSaved('saved'); shell?.titlebar.setDocument(s.title, false); }
       home.upsert({ id: s.id, title: s.title, modified: s.modified, created: s.created, words: s.words, bytes: s.bytes });
-    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); if (!(e instanceof SaveClash)) toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
+    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); if (e instanceof SaveClash) return; if (doc.id === openId) failed = true; toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
     return saving;
   };
   let settling: Promise<void> | null = null;
@@ -114,6 +118,7 @@ export async function startApp(): Promise<void> {
   };
   const settled = (): Promise<void> => (settling ??= settle().catch((e: Error) => { toast(`Could not keep your version: ${e.message}`, 'error'); }).finally(() => { settling = null; }));
   const leave = async (): Promise<void> => {
+    if (failed) pending ??= editor.current();
     await flush();
     if (clashing(openId)) await settled();
     if (clashing(openId)) throw new Error('the changes made in this window are not kept yet.');
@@ -151,11 +156,21 @@ export async function startApp(): Promise<void> {
   void shortcuts.load();
   connectBridge(commands);
   window.addEventListener('beforeunload', (e) => {
-    if (!pending && !inFlight && !clashing(openId)) return;
+    if (!pending && !inFlight && !failed && !clashing(openId)) return;
+    if (failed) pending ??= editor.current();
+    if (!('__TAURI_INTERNALS__' in window)) keepUnloadCopy(editor);
     void flush(true);
     if ('__TAURI_INTERNALS__' in window) return;
     e.preventDefault();
     e.returnValue = '';
+  });
+  onWindowClose(async () => {
+    if (failed) pending ??= editor.current();
+    failed = false;
+    await flush();
+    while (pending && !failed) await flush();
+    if (failed) toast('This document is not saved. Close the window again to leave without saving it.', 'error');
+    return !failed && !clashing(openId);
   });
 
   const enter = async (id: string): Promise<FtxtDocument> => {
@@ -170,6 +185,7 @@ export async function startApp(): Promise<void> {
     setHidden(empty, true);
     editor.show(true);
     openId = doc.id;
+    failed = false;
     shell?.titlebar.setDocument(doc.title, false);
     shell?.status.setSaved('saved');
     shell?.syncDocument();
@@ -228,6 +244,7 @@ export async function startApp(): Promise<void> {
     run: async () => {
       await leave();
       openId = '';
+      failed = false;
       editor.show(false);
       setHidden(empty, false);
       shell?.titlebar.setDocument(null, false);

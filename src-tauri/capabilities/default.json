@@ -27,6 +27,7 @@
     "allow-titlebar-get",
     "allow-titlebar-set",
     "allow-window-store-set",
+    "allow-close-answer",
     "core:webview:allow-set-webview-zoom"
   ]
 }
