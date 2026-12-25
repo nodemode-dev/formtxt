@@ -252,12 +252,13 @@ def name_current(doc_id: str, name: str) -> dict:
 def restore(doc_id: str, vid: str) -> dict:
     from app.services import store
     old, media, row = load_version(doc_id, vid)
-    data = store._path(doc_id).read_bytes()
-    cur, _ = vault.unpack(data)
-    snapshot(cur, data, name="Before restore", auto=False, reason="before-restore")
-    old["id"] = doc_id
-    saved = store.save(old, media)
-    fresh = store._path(doc_id).read_bytes()
+    with store._lock:
+        data = store._path(doc_id).read_bytes()
+        cur, _ = vault.unpack(data)
+        snapshot(cur, data, name="Before restore", auto=False, reason="before-restore")
+        old["id"] = doc_id
+        saved = store.save(old, media)
+        fresh = store._path(doc_id).read_bytes()
     label = row.get("name") or time.strftime("%Y-%m-%d %H:%M", time.localtime(row["ts"]))
     doc, _ = vault.unpack(fresh)
     snapshot(doc, fresh, name=f"Restored from {label}"[:120], auto=False, reason="restore")

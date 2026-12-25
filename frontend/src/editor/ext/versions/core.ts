@@ -1,6 +1,7 @@
 import { ReplaceStep } from 'prosemirror-transform';
 import { Slice } from 'prosemirror-model';
 import type { DocEditor } from '../../editor';
+import { saveDocument } from '../../../io/saver';
 import { Dialog } from '../../../ui/dialog';
 import { el, escapeHtml } from '../../../ui/dom';
 
@@ -107,8 +108,7 @@ export async function sha(text: string, salt: string): Promise<string> {
 export async function saveNow(ed: DocEditor): Promise<void> {
   const cur = ed.current();
   if (!cur) throw new Error('Open a document first.');
-  const { api } = await import('../../../io/api');
-  await api.put(`/documents/${encodeURIComponent(cur.id)}`, cur);
+  await saveDocument(cur);
 }
 
 export function parseCsv(text: string): string[][] {

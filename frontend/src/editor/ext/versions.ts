@@ -1,7 +1,7 @@
 import { type CommandRegistry, commands } from '../../engine/registry';
 import { toast } from '../../ui/toast';
 import type { DocEditor } from '../editor';
-import { addPlugin, onDocumentLoaded } from './plugins';
+import { addPlugin, onDocumentAdopted, onDocumentLoaded } from './plugins';
 import { addMenuItems, panelOpen, togglePanel } from './ui';
 import { vx } from './versions/api';
 import { pickCloudFile } from './versions/cloud';
@@ -51,6 +51,7 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
     void offerRecovery(ed).catch(() => undefined);
     if (panelOpen('versions')) void refreshHistory().catch(() => undefined);
   });
+  onDocumentAdopted(refreshProtection);
 
   add('versions.panel', 'Version history', 'File', 'Show or hide the Version history panel: every saved version of this document by time and author, with preview, naming and restore.', () => {
     requireView(ed);

@@ -3,7 +3,8 @@ import { registerDemoCommands } from './demos';
 import type { DocSummary, FtxtDocument } from './engine/model';
 import { commands } from './engine/registry';
 import { api, type TemplateSummary } from './io/api';
-import { keyHeaders, loadWindowKey } from './io/window-key';
+import { SaveClash, bindSaver, clashing, noteOpened, saveDocument } from './io/saver';
+import { loadWindowKey } from './io/window-key';
 import { delayedIndicator, mountOnce, q, revealApp, setHidden } from './ui/dom';
 import { Home } from './ui/home';
 import { icon } from './ui/icons';
@@ -15,6 +16,7 @@ import { registerEditorCommands } from './editor/register';
 import { registerExtensions } from './editor/ext/index';
 import { registerWordCommands } from './editor/word-commands';
 import { unlockDocument } from './editor/ext/versions';
+import { forgetRecovery } from './editor/ext/versions/props';
 import { connectBridge } from './automation/bridge';
 import { noteEdit, takeEditor } from './automation/actor';
 import { CommandPalette } from './ui/palette';
@@ -27,6 +29,7 @@ import { cmdStateChanged, setCmdState } from './ui/shell/cmd';
 import { Shortcuts } from './ui/shortcuts';
 import { toast } from './ui/toast';
 import { desktopEntryNotice } from './ui/desktop-entry';
+import { askClash } from './ui/save-clash';
 
 type Theme = 'dark' | 'light';
 
@@ -83,18 +86,36 @@ export async function startApp(): Promise<void> {
     pending = null;
     if (!doc) return saving;
     const by = takeEditor();
-    const path = `/documents/${encodeURIComponent(doc.id)}${by ? `?by=${by}` : ''}`;
-    const body = keep ? JSON.stringify(doc) : '';
-    const put = (): Promise<DocSummary> => (body && new Blob([body]).size < 60000
-      ? fetch(`/api${path}`, { method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json', ...keyHeaders() }, body }).then(async (r) => { if (!r.ok) throw new Error(r.statusText); return (await r.json()) as DocSummary; })
-      : api.put<DocSummary>(path, doc));
     inFlight++;
-    saving = saving.then(put).then((s) => {
-      doc.meta.modified = s.modified;
+    saving = saveDocument(doc, by, keep).then((s) => {
+      if (editor.doc?.id === s.id) editor.doc.meta.modified = s.modified;
       if (!pending) { shell?.status.setSaved('saved'); shell?.titlebar.setDocument(s.title, false); }
       home.upsert({ id: s.id, title: s.title, modified: s.modified, created: s.created, words: s.words, bytes: s.bytes });
-    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
+    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); if (!(e instanceof SaveClash)) toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
     return saving;
+  };
+  let settling: Promise<void> | null = null;
+  const settle = async (): Promise<void> => {
+    const id = openId;
+    const keep = await askClash(editor.doc?.title ?? '');
+    const doc = editor.current();
+    if (!doc || doc.id !== id) return;
+    let next = id;
+    if (keep) {
+      const made = await api.post<DocSummary>(`/documents/${encodeURIComponent(id)}/copy`, { doc, title: `${doc.title} (copy)` });
+      home.upsert(made);
+      next = made.id;
+    }
+    pending = null;
+    await forgetRecovery(id);
+    await enter(next);
+    if (keep) toast(`Your version is open as a new document, "${doc.title} (copy)". The saved document keeps the text of the other window.`);
+  };
+  const settled = (): Promise<void> => (settling ??= settle().catch((e: Error) => { toast(`Could not keep your version: ${e.message}`, 'error'); }).finally(() => { settling = null; }));
+  const leave = async (): Promise<void> => {
+    await flush();
+    if (clashing(openId)) await settled();
+    if (clashing(openId)) throw new Error('the changes made in this window are not kept yet.');
   };
   const editor = new DocEditor(main, {
     changed: (doc) => {
@@ -106,6 +127,11 @@ export async function startApp(): Promise<void> {
       saveTimer = window.setTimeout(() => void flush(), 700);
     },
     status: () => { shell?.syncDocument(); },
+  });
+  bindSaver({
+    current: () => editor.current(),
+    adopt: (doc) => editor.adoptSaved(doc),
+    clash: () => { void settled(); },
   });
   registerEditorCommands(commands, editor);
   registerExtensions(commands, editor);
@@ -124,21 +150,21 @@ export async function startApp(): Promise<void> {
   void shortcuts.load();
   connectBridge(commands);
   window.addEventListener('beforeunload', (e) => {
-    if (!pending && !inFlight) return;
+    if (!pending && !inFlight && !clashing(openId)) return;
     void flush(true);
     if ('__TAURI_INTERNALS__' in window) return;
     e.preventDefault();
     e.returnValue = '';
   });
 
-  const openDocument = async (id: string): Promise<FtxtDocument> => {
-    await flush();
+  const enter = async (id: string): Promise<FtxtDocument> => {
     const fetchDoc = (): Promise<FtxtDocument> => api.get<FtxtDocument>(`/documents/${encodeURIComponent(id)}`);
     const doc = await fetchDoc().catch(async (e: Error & { status?: number }) => {
       if (e.status !== 423) throw e;
       await unlockDocument(id);
       return fetchDoc();
     });
+    noteOpened(doc);
     await editor.load(doc);
     setHidden(empty, true);
     editor.show(true);
@@ -150,6 +176,10 @@ export async function startApp(): Promise<void> {
     const words = doc.tabs.flatMap((t) => t.body).flatMap((b) => b.content ?? []).reduce((n, r) => n + (typeof r.text === 'string' ? r.text.split(/\s+/).filter(Boolean).length : 0), 0);
     home.upsert({ id: doc.id, title: doc.title, modified: doc.meta.modified, created: doc.meta.created, words, bytes: 0 });
     return doc;
+  };
+  const openDocument = async (id: string): Promise<FtxtDocument> => {
+    await leave();
+    return enter(id);
   };
   const createDocument = async (template: string, title?: string): Promise<FtxtDocument> => {
     const doc = await api.post<FtxtDocument>('/documents', { title: title ?? '', template });
@@ -194,7 +224,7 @@ export async function startApp(): Promise<void> {
     description: 'Close the open document (it is already saved) and return to Home.',
     keys: ['Ctrl+W'],
     run: async () => {
-      await flush();
+      await leave();
       openId = '';
       editor.show(false);
       setHidden(empty, false);

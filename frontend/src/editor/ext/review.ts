@@ -3,7 +3,7 @@ import { Plugin } from 'prosemirror-state';
 import { commands, type CommandRegistry, type CommandParam } from '../../engine/registry';
 import { toast } from '../../ui/toast';
 import type { DocEditor } from '../editor';
-import { addPlugin, onDocumentLoaded } from './plugins';
+import { addPlugin, onDocumentAdopted, onDocumentLoaded } from './plugins';
 import { addMenuItems, openPanel, togglePanel } from './ui';
 import { type Mode, bind, ed, me, notify, onChange, view } from './review/core';
 import { askCompare, runCompare } from './review/compare';
@@ -97,6 +97,10 @@ export function register(reg: CommandRegistry, e: DocEditor): void {
     clearTrash();
     setActive('');
     paintSheet();
+    notify();
+  });
+  onDocumentAdopted(() => {
+    if (currentMode() !== 'viewing' && (currentMode() === 'suggesting') !== !!e.doc?.settings.trackChanges) syncModeFromDoc();
     notify();
   });
   onChange(paintSheet);

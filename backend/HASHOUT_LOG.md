@@ -7,6 +7,10 @@ Last updated: 2026-12-23 · v0.42.1 has no change in the engine; the shell hides
 
 ---
 
+## v0.43.0 · saves, lists, review, Word and page colour (2026-12-25)
+
+- services/store.py :: `save` (`base`, `window`), `Stale`, `_writers_since`, `_note_writer`; routers/documents.py :: `save`, `copy_open`; services/versions.py :: `restore`; routers/versions.py :: `set_password`, `remove_password` · a window sends the `meta.modified` it last saw as `base`; when the file has another one, the save answers 412 and nothing is written. No `base` means the old behaviour. The answer names the windows that saved since (`writers`, kept in memory, the last 200 saves per document; null when the engine does not know), because the window treats a save from a window in its live session differently from one outside it (frontend log). 412 and not 409, which already means the document is in the trash. `_lock` is re-entrant so that restoring a version and setting or removing a password read and write in one hold. `POST /api/documents/{id}/copy` adds an open document to the library as a new one with the pictures of the document it came from.
+
 ## v0.42.1 · right-click in the player of an online video (2026-12-23)
 
 - src-tauri/src/browser_menu.rs (new, the family's shared file, never edited here) :: `FRAMES`; src-tauri/src/main.rs :: `open_main` · the player of an online video is YouTube's or Vimeo's page in a frame, where the window's own rule (`frontend/src/ui/browser-menu.ts`, frontend log) does not reach. `initialization_script_for_all_frames` runs the same rule in every frame of the window: the browser's menu stays only where text is typed, and the player's own menu still opens. The script does nothing in the window's own page. No sandbox and no permission changed. In a browser tab there is no shell, so there the player's frame is the browser's.

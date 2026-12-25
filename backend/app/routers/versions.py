@@ -200,9 +200,10 @@ def set_password(doc_id: str, body: Secret) -> dict:
         raise HTTPException(403, "The current password is not right.")
     key = vault.make_key(body.password)
     versions.reseal_versions(doc_id, key)
-    doc, media = vault.unpack(_data(doc_id))
-    vault.adopt_key(doc_id, *key)
-    store.save(doc, media)
+    with store._lock:
+        doc, media = vault.unpack(_data(doc_id))
+        vault.adopt_key(doc_id, *key)
+        store.save(doc, media)
     versions.log(doc_id, "password", doc=doc, detail="Password set")
     return {"ok": True, "protected": True}
 
@@ -215,9 +216,10 @@ def remove_password(doc_id: str, body: Secret) -> dict:
     if not vault.try_password(data, body.password):
         raise HTTPException(403, "That password is not right.")
     versions.reseal_versions(doc_id, None)
-    doc, media = vault.unpack(_data(doc_id))
-    vault.forget(doc_id)
-    store.save(doc, media)
+    with store._lock:
+        doc, media = vault.unpack(_data(doc_id))
+        vault.forget(doc_id)
+        store.save(doc, media)
     versions.log(doc_id, "password", doc=doc, detail="Password removed")
     return {"ok": True, "protected": False}
 

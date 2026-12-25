@@ -104,6 +104,11 @@ async function dropCopy(id: string): Promise<void> {
   try { localStorage.removeItem(`formtxt.recovery.${id}`); } catch { void 0; }
 }
 
+export function forgetRecovery(id: string): Promise<void> {
+  window.clearTimeout(timer);
+  return dropCopy(id);
+}
+
 const sealed = new Map<string, boolean>();
 
 export function setSealed(id: string, on: boolean): void {

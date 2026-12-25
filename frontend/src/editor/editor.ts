@@ -3,11 +3,12 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
+import { EXT_ADOPTED, EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
 import type { Mark } from 'prosemirror-model';
 import { type Command, EditorState, NodeSelection, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import type { FtxtDocument, ParaProps, RunProps } from '../engine/model';
+import { alike } from '../engine/merge';
 import { Dialog } from '../ui/dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -565,6 +566,32 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const section = this.doc.sections[0].id;
     const tabs = this.doc.tabs.map((t) => { const s = this.states.get(t.id); return s ? { ...t, body: fromPM(s.doc, section) } : t; });
     return { ...this.doc, tabs };
+  }
+
+  adoptSaved(next: FtxtDocument): void {
+    const own = this.current();
+    if (!own || !this.doc || !this.view || next.id !== own.id) return;
+    const { styles, sections, settings } = this.doc;
+    this.doc = next;
+    if (!next.tabs.some((t) => t.id === this.activeTab)) this.selectTab(next.tabs[0].id);
+    for (const id of [...this.states.keys()]) if (!next.tabs.some((t) => t.id === id)) this.states.delete(id);
+    next.tabs.forEach((t, i) => {
+      const mine = own.tabs.find((x) => x.id === t.id);
+      if (!mine || !this.states.has(t.id) || alike(mine.body, t.body)) return;
+      if (t.id !== this.activeTab) { this.states.delete(t.id); return; }
+      const cur = this.view!.state.doc;
+      const fresh = toPM(next, i);
+      const start = cur.content.findDiffStart(fresh.content);
+      const end = cur.content.findDiffEnd(fresh.content);
+      if (start === null || !end) return;
+      const over = Math.max(0, start - Math.min(end.a, end.b));
+      this.view!.dispatch(this.view!.state.tr.replace(start, end.a + over, fresh.slice(start, end.b + over)).setMeta('addToHistory', false).setMeta('ftxt-system', true));
+    });
+    if (!alike(styles, next.styles)) { this.sheet.textContent = styleSheet(this.doc); this.syncStyleOptions(); }
+    if (!alike(sections, next.sections) || !alike(settings, next.settings)) { this.applyGeometry(); this.paginator.layoutNow(); }
+    this.renderTabs();
+    this.syncToolbar();
+    for (const fn of EXT_ADOPTED) fn();
   }
 
   private makeState(index: number): EditorState {

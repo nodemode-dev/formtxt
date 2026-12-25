@@ -13,6 +13,7 @@ import { CLIENT_ID, colorFor, later, myName, wsUrl } from './util';
 
 export interface Peer { id: string; name: string; color: string; tab: string; access: string }
 interface Remote { id: string; name: string; color: string; tab: string; anchor: number; head: number }
+export interface Writer { window: string; at: number }
 interface UiState { id: string; remote: Record<string, Remote> }
 type Meta = { set?: Remote; drop?: string };
 type Access = 'edit' | 'comment' | 'view';
@@ -21,6 +22,7 @@ type Status = 'off' | 'joining' | 'live' | 'offline';
 const uiKey = new PluginKey<UiState>('ftCollab');
 const collabPlugin = collab({ version: 0, clientID: CLIENT_ID });
 const SNAP_EVERY = 80;
+const LEAVING_SECONDS = 3;
 
 let ed: DocEditor | null = null;
 let ws: WebSocket | null = null;
@@ -40,6 +42,7 @@ let retry = 0;
 let retryTimer = 0;
 let joinTimer = 0;
 let peers: Peer[] = [];
+const gone = new Map<string, number>();
 let rejoined = false;
 let restricted = false;
 let forcedRead = false;
@@ -54,6 +57,12 @@ export function onLiveChange(fn: () => void): () => void {
 
 export function liveInfo(): { status: Status; access: Access; peers: Peer[]; me: string; docId: string } {
   return { status, access, peers, me: CLIENT_ID, docId };
+}
+
+export function sharedTab(writers: Writer[] | null): string {
+  if (status !== 'live' || !writers || !ed || docId !== ed.docId() || tab !== ed.activeTab) return '';
+  const shares = (w: Writer): boolean => w.window === CLIENT_ID || peers.some((p) => p.id === w.window) || w.at <= (gone.get(w.window) ?? 0) + LEAVING_SECONDS;
+  return writers.every(shares) ? tab : '';
 }
 
 export function useShareToken(t: string, doc: string): void {
@@ -172,6 +181,7 @@ export function syncSession(): void {
   if (want !== docId) {
     closeSocket();
     docId = want;
+    gone.clear();
     sid = '';
     rejoined = false;
     void connect();
@@ -188,7 +198,12 @@ function handle(msg: Record<string, unknown>): void {
   const t = msg.t;
   if (t === 'init' || t === 'denied') onInit(msg);
   else if (t === 'steps') onSteps(msg);
-  else if (t === 'peers') { peers = (msg.peers as Peer[]) ?? []; changed(); }
+  else if (t === 'peers') {
+    const next = (msg.peers as Peer[]) ?? [];
+    for (const p of peers) if (!next.some((n) => n.id === p.id)) gone.set(p.id, Date.now() / 1000);
+    peers = next;
+    changed();
+  }
   else if (t === 'presence') onPresence(msg as unknown as Remote);
   else if (t === 'leave') {
     const v = view();

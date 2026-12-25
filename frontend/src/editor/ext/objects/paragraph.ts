@@ -6,7 +6,7 @@ import { el, setText } from '../../../ui/dom';
 import { type DocEditor, FONTS } from '../../editor';
 import { schema } from '../../schema';
 import { addMenuItems } from '../ui';
-import { onDocumentLoaded } from '../plugins';
+import { onDocumentAdopted, onDocumentLoaded } from '../plugins';
 import { type DropCap, MULTILEVEL, cleanDropCap } from '../objects-spec';
 import { grid, input, note, select } from './util';
 
@@ -184,6 +184,7 @@ export function registerParagraph(reg: CommandRegistry, ed: DocEditor): void {
     run: (p) => setHeadingNumbers(ed, p.on === undefined ? !headingNumbersOn(ed) : p.on === true || p.on === 'true'),
   });
   onDocumentLoaded(() => applyHeadingNumbers(ed));
+  onDocumentAdopted(() => applyHeadingNumbers(ed));
   addMenuItems('Format', [
     { cmd: 'paragraph.dropCap', label: 'Drop cap...' },
     { cmd: 'list.multilevel', label: 'Multilevel list...' },

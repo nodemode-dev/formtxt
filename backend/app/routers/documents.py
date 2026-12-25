@@ -3,8 +3,8 @@ import hashlib
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from app.core import config
@@ -124,18 +124,35 @@ def read(doc_id: str) -> dict:
 
 
 @router.put("/{doc_id}")
-def save(doc_id: str, doc: dict, by: str = "") -> dict:
+def save(doc_id: str, doc: dict, by: str = "", base: float = 0.0, window: str = Query("", max_length=40)):
     if doc.get("id") != doc_id:
         raise HTTPException(422, "The document's id does not match the address it was saved to.")
     versions.set_editor_hint(by)
     try:
-        return store.save(doc)
+        return store.save(doc, base=base, window=window)
     except model.InvalidDocument as exc:
         raise HTTPException(422, str(exc))
     except store.Conflict:
         raise HTTPException(409, "This document is in the trash. Restore it from the trash to keep editing it.")
+    except store.Stale as exc:
+        return JSONResponse({"detail": "This document was saved from another window since this copy of it was read, so it was not saved over.", "writers": exc.writers}, 412)
     finally:
         versions.set_editor_hint("")
+
+
+class Copy(BaseModel):
+    doc: dict
+    title: str = ""
+
+
+@router.post("/{doc_id}/copy")
+def copy_open(doc_id: str, body: Copy) -> dict:
+    try:
+        return model.summary(store.adopt(body.doc, store.load(doc_id)[1], body.title))
+    except store.NotFound:
+        raise _missing(doc_id)
+    except model.InvalidDocument as exc:
+        raise HTTPException(422, str(exc))
 
 
 @router.get("/{doc_id}/download")
