@@ -173,7 +173,7 @@ class Html:
     def para_tag(self, b: dict) -> tuple[str, str]:
         style = b.get("style") or "Normal"
         run, para = common.resolved(self.styles, style)
-        props = dict(b.get("props") or {})
+        props = common.on_page(dict(b.get("props") or {}), para)
         para = {**para, **props}
         tag = "p"
         if style.startswith("Heading") and style[7:].isdigit():
@@ -184,6 +184,8 @@ class Html:
         attrs = f' style="{css}"' if css else ""
         if style != "Normal":
             attrs += f" data-style={quoteattr(style)}"
+        if common.is_rtl(props):
+            attrs += ' dir="rtl"'
         return tag, attrs
 
     def blocks(self, blocks: list[dict], section: str = "") -> str:
@@ -234,11 +236,14 @@ class Html:
         inner = self.inline(b.get("content") or [])
         mark = ""
         extra = ""
+        rtl = common.is_rtl(b.get("props"))
+        if rtl:
+            attrs = attrs.replace(' style="', ' style="list-style-position:inside;', 1)
         if kind == "check":
             checked = bool(lst.get("checked"))
             mark = (chr(0x2611) if checked else chr(0x2610)) + " "
             extra = f' data-check="{"1" if checked else "0"}" style="list-style:none"'
-            attrs = ""
+            attrs = ' dir="rtl"' if rtl else ""
         if kind == "number" and lst.get("start") not in (None, 1):
             extra += f' value="{lst["start"]}"'
         if lst.get("label"):

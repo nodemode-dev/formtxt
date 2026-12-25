@@ -152,7 +152,7 @@ class Renderer:
 
     def paragraph(self, b: dict) -> str:
         style = str(b.get("style") or "Normal")
-        props = b.get("props") or {}
+        props = common.on_page(b.get("props") or {}, common.resolved(self.styles, style)[1])
         self.used.add(style)
         m = HEADING.match(style)
         tag = f"h{m.group(1)}" if m else "p"
@@ -160,7 +160,7 @@ class Renderer:
         if props.get("shading") and COLOR.match(str(props["shading"])):
             css += (";" if css else "") + f"background:{props['shading']}"
         cls = " ".join(["s-" + re.sub(r"[^A-Za-z0-9]", "", style)] if style != "Normal" else [])
-        attrs = (f" class=\"{cls}\"" if cls else "") + (f" style=\"{css}\"" if css else "")
+        attrs = (f" class=\"{cls}\"" if cls else "") + (f" style=\"{css}\"" if css else "") + (' dir="rtl"' if common.is_rtl(props) else "")
         inner = self.inline(b.get("content") or []) or "<br>"
         return f"<{tag}{attrs}>{inner}</{tag}>"
 
@@ -188,6 +188,8 @@ class Renderer:
                 if kind == "ol":
                     shown = esc(common.css_label(lst["label"])) if lst.get("label") else common.list_format(lst, level)
                     attrs = f" style=\"list-style-type:{shown}\"" + (f" value=\"{int(lst['start'])}\"" if lst.get("start") is not None else "")
+                if common.is_rtl(b.get("props")):
+                    attrs += ' dir="rtl"'
                 out.append(f"<li{attrs}>{box}{self.inline(b.get('content') or [])}")
                 continue
             while stack:

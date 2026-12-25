@@ -99,6 +99,8 @@ class Rtf:
             out.append(f"\\li{twips(left)}")
         if p.get("indentRight") is not None:
             out.append(f"\\ri{twips(p['indentRight'])}")
+        if common.is_rtl(p):
+            out.append("\\rtlpar" + (f"\\lin{twips(p.get('indentRight') or 0)}\\rin{twips(left or 0)}" if left is not None else ""))
         if p.get("indentFirst") is not None:
             out.append(f"\\fi{twips(p['indentFirst'])}")
         if p.get("spaceBefore") is not None:
@@ -257,7 +259,9 @@ class Rtf:
     def paragraph_body(self, b: dict, head: str, prefix: str, in_cell: bool) -> str:
         style = b.get("style") or "Normal"
         _, base = common.resolved(self.styles, style)
-        props = dict(b.get("props") or {})
+        props = common.on_page(dict(b.get("props") or {}), base)
+        if common.is_rtl(props):
+            head = re.sub(r"\\li(\d+)", r"\\ri\1\\lin\1\\rin0", head)
         direct = self.para_props({k: v for k, v in props.items() if k != "collapsed"})
         run, _ = common.resolved(self.styles, style)
         chars = self.char_props({k: v for k, v in run.items() if k in ("font", "size", "bold", "italic", "color", "underline", "strike", "smallCaps", "allCaps")})

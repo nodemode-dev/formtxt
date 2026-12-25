@@ -22,7 +22,7 @@ CHARS = {"emdash": "\u2014", "endash": "\u2013", "lquote": "\u2018", "rquote": "
 HF_KEYS = {"header": ("headers", "default"), "footer": ("footers", "default"), "headerf": ("headers", "first"), "footerf": ("footers", "first"),
            "headerl": ("headers", "even"), "footerl": ("footers", "even"), "headerr": ("headers", "default"), "footerr": ("footers", "default")}
 GLYPHS = ("\u2610", "\u2611", "\u2612")
-PARA_KEYS = {"li": "li", "ri": "ri", "fi": "fi", "sb": "sb", "sa": "sa", "sl": "sl", "slmult": "slmult", "ls": "ls", "ilvl": "ilvl", "s": "s",
+PARA_KEYS = {"li": "li", "ri": "ri", "lin": "lin", "rin": "rin", "fi": "fi", "sb": "sb", "sa": "sa", "sl": "sl", "slmult": "slmult", "ls": "ls", "ilvl": "ilvl", "s": "s",
              "outlinelevel": "ol", "pagebb": "pagebb", "keepn": "keepn", "keep": "keep", "cbpat": "shade", "nowidctlpar": "nowidow"}
 UL_KINDS = {"ul": True, "ulw": True, "ulth": True, "uldb": "double", "uld": "dotted", "uldash": "dash", "uldashd": "dash", "ulwave": "wavy", "ulhwave": "wavy"}
 
@@ -578,6 +578,8 @@ class Reader:
             self.legacy_bullet = self.legacy_num = False
         elif w in ("qc", "qr", "qj", "ql"):
             self.para["align"] = {"qc": "center", "qr": "right", "qj": "justify", "ql": "left"}[w]
+        elif w in ("rtlpar", "ltrpar"):
+            self.para["rtl"] = w == "rtlpar"
         elif w in PARA_KEYS:
             self.para[PARA_KEYS[w]] = True if p is None else p
         elif w in ("brdrt", "brdrb", "brdrl", "brdrr", "box") and not self.cur_cell_def.get("_side"):
@@ -693,6 +695,10 @@ class Reader:
         out: dict = {}
         if "align" in para:
             out["align"] = para["align"]
+        if para.get("rtl") and not style:
+            out["dir"] = "rtl"
+            start, end = para.get("lin", para.get("ri")), para.get("rin", para.get("li"))
+            para = {**para, **({"li": start} if start is not None else {}), **({"ri": end} if end is not None else {})}
         if "li" in para:
             out["indentLeft" if style else "indent"] = round(para["li"] / 20, 2)
         if "ri" in para:
@@ -967,7 +973,7 @@ class Reader:
             if props:
                 for k, sk in (("align", "align"), ("indent", "indentLeft"), ("indentRight", "indentRight"), ("spaceBefore", "spaceBefore"), ("spaceAfter", "spaceAfter"),
                               ("lineSpacing", "lineSpacing"), ("keepNext", "keepWithNext")):
-                    if k in props and para.get(sk) == props[k]:
+                    if k in props and para.get(sk) == props[k] and not (k == "align" and common.is_rtl(props)):
                         del props[k]
                 if not props:
                     b.pop("props", None)

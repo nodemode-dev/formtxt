@@ -76,15 +76,15 @@ class Odt:
     def text_props(self, m: dict) -> str:
         a = []
         if m.get("font"):
-            a.append(f'fo:font-family={quoteattr(str(m["font"]))} style:font-family-generic="system"')
+            a.append(f'fo:font-family={quoteattr(str(m["font"]))} style:font-family-generic="system" style:font-family-complex={quoteattr(str(m["font"]))}')
         elif m.get("code"):
             a.append('fo:font-family="Consolas"')
         if m.get("size"):
-            a.append(f'fo:font-size="{pt(m["size"])}"')
+            a.append(f'fo:font-size="{pt(m["size"])}" style:font-size-complex="{pt(m["size"])}"')
         if m.get("bold"):
-            a.append('fo:font-weight="bold"')
+            a.append('fo:font-weight="bold" style:font-weight-complex="bold"')
         if m.get("italic"):
-            a.append('fo:font-style="italic"')
+            a.append('fo:font-style="italic" style:font-style-complex="italic"')
         if m.get("underline"):
             style, kind = UNDERLINE.get(m["underline"], ("solid", "single"))
             a.append(f'style:text-underline-style="{style}" style:text-underline-type="{kind}" style:text-underline-width="auto" style:text-underline-color="font-color"')
@@ -109,7 +109,9 @@ class Odt:
     def para_props(self, p: dict, style: bool = False) -> str:
         a = []
         left = p.get("indentLeft", p.get("indent"))
-        if p.get("align"):
+        if common.is_rtl(p):
+            a.append(f'style:writing-mode="rl-tb" fo:text-align="{p.get("align") or "right"}"')
+        elif p.get("align"):
             a.append(f'fo:text-align="{ {"left": "start", "right": "end", "center": "center", "justify": "justify"}.get(p["align"], "start") }"')
         if left is not None:
             a.append(f'fo:margin-left="{pt(left)}"')
@@ -169,6 +171,8 @@ class Odt:
     def para_style(self, b: dict, extra: dict | None = None) -> str:
         style = b.get("style") or "Normal"
         props = dict(b.get("props") or {})
+        if common.is_rtl(props):
+            props["align"] = common.rtl_align(props, common.resolved(self.styles, style)[1])
         pp = self.para_props(props)
         tabs = self.tabs_xml(props)
         attrs = ""

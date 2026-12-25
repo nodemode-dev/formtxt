@@ -1,6 +1,7 @@
 import hashlib
 import io
 import re
+import unicodedata
 from collections.abc import Iterator
 
 from app.core.ids import new_id
@@ -188,6 +189,32 @@ def resolved(styles: dict, sid: str | None) -> tuple[dict, dict]:
         run.update({k: v for k, v in (st.get("run") or {}).items() if v is not None})
         para_.update({k: v for k, v in (st.get("para") or {}).items() if v is not None})
     return run, para_
+
+
+MIRROR = {"left": "right", "right": "left"}
+
+
+def is_rtl(props: dict | None) -> bool:
+    return (props or {}).get("dir") == "rtl"
+
+
+def reads_rtl(text: str) -> bool:
+    kinds = {unicodedata.bidirectional(c) for c in text}
+    return bool(kinds & {"R", "AL"}) or bool(kinds) and "L" not in kinds
+
+
+def rtl_align(props: dict, base: dict) -> str:
+    return props.get("align") or ("right" if base.get("align") in (None, "", "left") else str(base["align"]))
+
+
+def on_page(props: dict, base: dict) -> dict:
+    if not is_rtl(props):
+        return props
+    start = props.get("indentLeft", props.get("indent", base.get("indentLeft"))) or 0
+    end = props.get("indentRight", base.get("indentRight")) or 0
+    out = {k: v for k, v in props.items() if k not in ("indent", "indentLeft", "indentRight")}
+    out["align"] = rtl_align(props, base)
+    return {**out, "indentLeft": end, "indentRight": start} if start or end else out
 
 
 CONTROL_HINT = {"date": "Choose a date", "dropdown": "Choose an item", "richtext": "Click to enter formatted text"}

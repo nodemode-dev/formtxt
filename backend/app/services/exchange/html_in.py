@@ -285,9 +285,13 @@ class Reader:
         props: dict = {}
         _, base = common.resolved(self.styles, style)
         ta = css.get("text-align")
-        if ta in ("left", "center", "right", "justify") and ta != base.get("align", "left"):
+        rtl = next((a.get("dir") for a in (el, *el.iterancestors()) if a.get("dir")), css.get("direction") or "").lower() == "rtl"
+        if rtl:
+            props["dir"] = "rtl"
+        if ta in ("left", "center", "right", "justify") and ta != (common.rtl_align({}, base) if rtl else base.get("align", "left")):
             props["align"] = ta
-        for key, name, base_key in (("margin-left", "indent", "indentLeft"), ("margin-right", "indentRight", "indentRight"), ("margin-top", "spaceBefore", "spaceBefore"),
+        start, end = ("margin-right", "margin-left") if rtl else ("margin-left", "margin-right")
+        for key, name, base_key in ((start, "indent", "indentLeft"), (end, "indentRight", "indentRight"), ("margin-top", "spaceBefore", "spaceBefore"),
                                     ("margin-bottom", "spaceAfter", "spaceAfter"), ("text-indent", "indentFirst", "indentFirst")):
             v = length_pt(css.get(key))
             if v is not None and abs(v - float(base.get(base_key) or 0)) > 0.05:

@@ -78,9 +78,10 @@ def run_marks(rpr, charstyles: dict) -> dict:
     rs = val(child(rpr, "w:rStyle"))
     if rs and rs in charstyles:
         marks.update(charstyles[rs])
-    if on(child(rpr, "w:b")):
+    rtl = on(child(rpr, "w:rtl"))
+    if on(child(rpr, "w:b")) or rtl and on(child(rpr, "w:bCs")):
         marks["bold"] = True
-    if on(child(rpr, "w:i")):
+    if on(child(rpr, "w:i")) or rtl and on(child(rpr, "w:iCs")):
         marks["italic"] = True
     if on(child(rpr, "w:strike")) or on(child(rpr, "w:dstrike")):
         marks["strike"] = True
@@ -99,10 +100,10 @@ def run_marks(rpr, charstyles: dict) -> dict:
             marks["underline"] = "double" if low.startswith("double") else "dotted" if "dot" in low and "dash" not in low else "dash" if "dash" in low else "wavy" if "wav" in low else True
     fonts = child(rpr, "w:rFonts")
     if fonts is not None:
-        f = fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi"))
+        f = (fonts.get(qn("w:cs")) if rtl else None) or fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi"))
         if f:
             marks["font"] = f
-    sz = num(val(child(rpr, "w:sz")), 2)
+    sz = (num(val(child(rpr, "w:szCs")), 2) if rtl else None) or num(val(child(rpr, "w:sz")), 2)
     if sz:
         marks["size"] = sz
     col = val(child(rpr, "w:color"))
@@ -133,6 +134,7 @@ class Reader:
         self.idmap: dict[str, str] = {}
         self.charstyles: dict[str, dict] = {}
         self.pstyles: dict[str, dict] = {}
+        self.default_pstyle = self.ppr_default = None
         self.abstract: dict[str, dict[int, dict]] = {}
         self.nums: dict[str, dict] = {}
         self.schemes: dict[str, str] = {}
@@ -284,7 +286,8 @@ class Reader:
         if dd is not None:
             rpr = child(child(dd, "w:rPrDefault"), "w:rPr")
             defaults_run = self.style_run(rpr)
-            defaults_para = self.style_para(child(child(dd, "w:pPrDefault"), "w:pPr"))
+            self.ppr_default = child(child(dd, "w:pPrDefault"), "w:pPr")
+            defaults_para = self.style_para(self.ppr_default)
         els = [el for el in root.findall(qn("w:style")) if el.get(qn("w:styleId"))]
         used = {el.get(qn("w:styleId")) for el in els if SAFE_ID.fullmatch(el.get(qn("w:styleId")))}
         for el in els:
@@ -322,6 +325,8 @@ class Reader:
                     spec["para"]["outlineLevel"] = int(fid[7:])
                 self.doc["styles"][fid] = spec
                 self.pstyles[sid] = el
+                if (el.get(qn("w:default")) or "") in ("1", "true", "on"):
+                    self.default_pstyle = el
         for fid, spec in list(self.doc["styles"].items()):
             if spec.get("basedOn") == fid:
                 spec["basedOn"] = None
@@ -533,7 +538,9 @@ class Reader:
         out: list[tuple[str, str]] = []
         for el in root:
             if el.tag == qn("w:p"):
-                out.append((self.hf_text(el), val(child(child(el, "w:pPr"), "w:jc")) or ""))
+                props = {"align": self.para_props(child(el, "w:pPr")).get("align") or "left"}
+                self.direction(child(el, "w:pPr"), props)
+                out.append((self.hf_text(el), props["align"]))
             elif el.tag == qn("w:tbl"):
                 self.tell("hf_table")
                 for tr in el.findall(qn("w:tr")):
@@ -690,6 +697,26 @@ class Reader:
             if out:
                 props["tabs"] = out
         return props
+
+    def inherited(self, ppr, sid: str | None, tag: str):
+        got = child(ppr, tag)
+        el = self.pstyles.get(sid or "") if sid in self.pstyles else self.default_pstyle
+        depth = 0
+        while got is None and el is not None and depth < 12:
+            got = child(child(el, "w:pPr"), tag)
+            el = self.pstyles.get(val(child(el, "w:basedOn")) or "")
+            depth += 1
+        return child(self.ppr_default, tag) if got is None else got
+
+    def direction(self, ppr, props: dict) -> None:
+        sid = val(child(ppr, "w:pStyle"))
+        if not on(self.inherited(ppr, sid, "w:bidi")):
+            return
+        props["dir"] = "rtl"
+        if val(self.inherited(ppr, sid, "w:jc")) in ("right", "end"):
+            props["align"] = "left"
+        elif props.get("align") == "left":
+            props["align"] = "right"
 
     @staticmethod
     def toc_instr(p) -> str | None:
@@ -849,6 +876,7 @@ class Reader:
             style = "Normal"
         style_el = self.pstyles.get(sid or "")
         props = self.para_props(ppr)
+        self.direction(ppr, props)
         fp = child(ppr, "w:framePr")
         if fp is not None and fp.get(qn("w:dropCap")) in ("drop", "margin"):
             letters = "".join(t.text or "" for t in p.iter(qn("w:t")))
@@ -1496,6 +1524,8 @@ class Reader:
                     row_out[key] = {"id": self.rev_id(key, info), **info}
             rows_out.append(row_out)
         pr = child(tbl, "w:tblPr")
+        if on(child(pr, "w:bidiVisual")) and ncols > 1:
+            self.tell("table_dir")
         sid = val(child(pr, "w:tblStyle"))
         direct = child(pr, "w:tblBorders")
         if direct is not None:

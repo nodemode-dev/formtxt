@@ -356,7 +356,7 @@ class DocxWriter:
             put(rpr, "w:rFonts", RPR_ORDER, ascii=font, hAnsi=font, cs=font, eastAsia=font)
         if marks.get("code") and not font:
             put(rpr, "w:rFonts", RPR_ORDER, ascii="Consolas", hAnsi="Consolas", cs="Consolas", eastAsia="Consolas")
-        for key, tag in (("bold", "w:b"), ("italic", "w:i"), ("allCaps", "w:caps"), ("smallCaps", "w:smallCaps"), ("strike", "w:strike")):
+        for key, tag in (("bold", "w:b"), ("bold", "w:bCs"), ("italic", "w:i"), ("italic", "w:iCs"), ("allCaps", "w:caps"), ("smallCaps", "w:smallCaps"), ("strike", "w:strike")):
             if marks.get(key):
                 put(rpr, tag, RPR_ORDER)
         if marks.get("color"):
@@ -433,8 +433,12 @@ class DocxWriter:
             ind["hanging" if first < 0 else "firstLine"] = twips(abs(first))
         if ind:
             put(ppr, "w:ind", PPR_ORDER, **ind)
-        if props.get("align") in ALIGN:
-            put(ppr, "w:jc", PPR_ORDER, val={"justify": "both"}.get(props["align"], props["align"]))
+        align = props.get("align")
+        if common.is_rtl(props):
+            put(ppr, "w:bidi", PPR_ORDER)
+            align = common.MIRROR.get(align, align)
+        if align in ALIGN:
+            put(ppr, "w:jc", PPR_ORDER, val={"justify": "both"}.get(align, align))
 
     def setup_numbering(self) -> None:
         part = self.d.part.numbering_part
@@ -924,6 +928,8 @@ class DocxWriter:
         ins(cpr, fr, PPR_ORDER)
         put(cpr, "w:spacing", PPR_ORDER, after=0, line=int(round(lines * base * 1.2 * 20)), lineRule="exact")
         put(cpr, "w:textAlignment", PPR_ORDER, val="baseline")
+        if common.is_rtl(b.get("props")):
+            put(cpr, "w:bidi", PPR_ORDER)
         r = cp.add_run(letter)
         marks["size"] = round(lines * base * 1.64, 1)
         if cap.get("font"):
@@ -963,6 +969,9 @@ class DocxWriter:
             props["indentFirst"] = -18
             if self.heading_num and style in ("Heading1", "Heading2", "Heading3"):
                 ins(ppr, num_pr(0), PPR_ORDER)
+        rtl = common.is_rtl(props)
+        if rtl and not props.get("align"):
+            props["align"] = common.rtl_align(props, common.resolved(self.styles, style)[1])
         self.apply_para(ppr, props)
         pm = self.pmark.get(b.get("id"))
         if pm:
@@ -975,6 +984,10 @@ class DocxWriter:
             self.checkbox(p, bool(check.get("checked")))
             p.add_run("\t")
         self.emit_runs(p, content, container)
+        if rtl:
+            for r in p._p.iter(qn("w:r")):
+                if common.reads_rtl("".join(t.text or "" for t in r.iter(qn("w:t"), qn("w:delText")))):
+                    put(r.get_or_add_rPr(), "w:rtl", RPR_ORDER)
         if bid is not None:
             self.bookmark_end(p, bid)
         self.last_p = p

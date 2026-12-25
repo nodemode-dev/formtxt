@@ -58,6 +58,7 @@ class Reader:
         self.auto: dict[str, etree._Element] = {}
         self.list_styles: dict[str, etree._Element] = {}
         self.masters: dict[str, etree._Element] = {}
+        self.default_para: dict = {}
         self.layouts: dict[str, etree._Element] = {}
         self.fonts: dict[str, str] = {}
         self.style_ids: dict[str, str] = {}
@@ -283,6 +284,7 @@ class Reader:
         if default is not None:
             for ds in default.iter(q("style", "default-style")):
                 if ds.get(q("style", "family")) == "paragraph":
+                    self.default_para = self.props(ds, "paragraph")
                     tab = length(self.props(ds, "paragraph").get(q("style", "tab-stop-distance")))
                     if tab:
                         self.doc["settings"]["defaultTab"] = round(tab, 2)
@@ -407,7 +409,16 @@ class Reader:
             if self.props(st, "paragraph").get(q("style", "page-number")) is not None:
                 direct_para.setdefault("_pgnum", attrs.get(q("style", "page-number")))
         fid = self.style_ids.get(named_name or "", "Normal")
+        if self.reads_rtl(name):
+            direct_para["dir"] = "rtl"
         return fid, direct_para, direct_text, brk, master
+
+    def reads_rtl(self, name: str | None) -> bool:
+        for props in [*(self.props(st, "paragraph") for st in self.chain(name)), self.default_para]:
+            mode = props.get(q("style", "writing-mode"))
+            if mode and mode != "page":
+                return mode.startswith("rl")
+        return False
 
     def apply_master(self, master: str | None) -> list[dict]:
         if not master or master == self.cur_master or master not in self.masters:
@@ -724,7 +735,7 @@ class Reader:
             if props:
                 for k, sk in (("align", "align"), ("indent", "indentLeft"), ("indentRight", "indentRight"), ("spaceBefore", "spaceBefore"), ("spaceAfter", "spaceAfter"),
                               ("lineSpacing", "lineSpacing"), ("keepNext", "keepWithNext")):
-                    if k in props and para.get(sk) == props[k]:
+                    if k in props and para.get(sk) == props[k] and not (k == "align" and common.is_rtl(props)):
                         del props[k]
                 if not props:
                     b.pop("props", None)

@@ -28,6 +28,7 @@ SAYS = {
     "comments": ("The comments were left out.", "The comments were left out."),
     "hf_picture": ("A picture or drawing in a header or footer was left out.", "{n} pictures or drawings in headers and footers were left out."),
     "hf_table": ("A table in a header or footer was opened as lines of text.", "{n} tables in headers and footers were opened as lines of text."),
+    "table_dir": ("1 right-to-left table was opened with its first column on the left.", "{n} right-to-left tables were opened with their first column on the left."),
     "control": ("1 content control was opened as ordinary text.", "{n} content controls were opened as ordinary text."),
     "chunk": ("1 inserted file was left out.", "{n} inserted files were left out."),
     "ruby": ("The reading above 1 word was left out.", "The readings above {n} words were left out."),
