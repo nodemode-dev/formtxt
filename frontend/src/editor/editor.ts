@@ -4,7 +4,7 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { EXT_ADOPTED, EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
-import type { Mark } from 'prosemirror-model';
+import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { type Command, EditorState, NodeSelection, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import type { FtxtDocument, ParaProps, RunProps } from '../engine/model';
@@ -43,6 +43,7 @@ export const FONTS = ['Inter', 'Source Serif 4', 'Libre Baskerville', 'Lora', 'M
 const SERIF = new Set(['Source Serif 4', 'Libre Baskerville', 'Lora', 'Merriweather', 'Playfair Display', 'IBM Plex Serif']);
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 const SPACINGS: Array<[string, string]> = [['', 'Style spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double']];
+const wordCounts = new WeakMap<PMNode, number>();
 export const toolbarSynced = new Set<() => void>();
 export const fontStack = (f: string): string => `'${f.replace(/'/g, '')}', ${SERIF.has(f) ? 'Georgia, serif' : "'Inter', system-ui, sans-serif"}`;
 
@@ -558,7 +559,16 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   }
 
   words(): number {
-    return this.view ? this.view.state.doc.textBetween(0, this.view.state.doc.content.size, ' ', ' ').split(/\s+/).filter(Boolean).length : 0;
+    let total = 0;
+    this.view?.state.doc.forEach((node) => {
+      let n = wordCounts.get(node);
+      if (n === undefined) {
+        n = node.textBetween(0, node.content.size, ' ', ' ').split(/\s+/).filter(Boolean).length;
+        wordCounts.set(node, n);
+      }
+      total += n;
+    });
+    return total;
   }
 
   current(): FtxtDocument | null {

@@ -281,9 +281,24 @@ function tableFromPM(node: PMNode, section: string): Record<string, unknown> {
   return out;
 }
 
+const converted = new WeakMap<PMNode, { section: string; block: Block }>();
+
 export function fromPM(pm: PMNode, section: string): Block[] {
   const out: Block[] = [];
   pm.forEach((node) => {
+    let kept = converted.get(node);
+    if (kept?.section !== section) {
+      kept = { section, block: blocksOf([node], section)[0] };
+      converted.set(node, kept);
+    }
+    out.push(kept.block);
+  });
+  return out;
+}
+
+function blocksOf(nodes: PMNode[], section: string): Block[] {
+  const out: Block[] = [];
+  nodes.forEach((node) => {
     const ext = BLOCK_BY_NODE[node.type.name];
     if (ext) { out.push({ type: ext[0], ...ext[1].fromPM(node, section) } as unknown as Block); return; }
     if (node.type.name === 'table') { out.push(tableFromPM(node, section) as unknown as Block); return; }
