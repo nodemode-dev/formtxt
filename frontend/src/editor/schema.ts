@@ -454,7 +454,7 @@ const marks: Record<string, MarkSpec> = {
     parseDOM: [{ tag: 'a[href]', getAttrs: (dom: HTMLElement) => ({ href: dom.getAttribute('href') }) }],
     toDOM: (m) => ['a', { href: String(m.attrs.href), rel: 'noopener', target: '_blank' }, 0],
   },
-  bold: { parseDOM: [{ tag: 'strong' }, { tag: 'b' }, { style: 'font-weight', getAttrs: (v: string) => (/^(bold|[6-9]00)$/.test(v) ? null : false) }], toDOM: () => ['strong', 0] },
+  bold: { parseDOM: [{ tag: 'strong' }, { tag: 'b', getAttrs: (dom: HTMLElement) => (/^(normal|[1-5]00)$/.test(dom.style.fontWeight) ? false : null) }, { style: 'font-weight', getAttrs: (v: string) => (/^(bold|[6-9]00)$/.test(v) ? null : false) }], toDOM: () => ['strong', 0] },
   italic: { parseDOM: [{ tag: 'em' }, { tag: 'i' }, { style: 'font-style=italic' }], toDOM: () => ['em', 0] },
   underline: {
     attrs: { style: { default: 'single' } },

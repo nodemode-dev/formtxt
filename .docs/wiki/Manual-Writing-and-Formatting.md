@@ -37,7 +37,7 @@ Undo (Ctrl Z), Redo (Ctrl Y or Ctrl Shift Z), Find and replace (Ctrl F, Ctrl H),
 
 ## Lists
 
-Ctrl Shift 8 starts a bulleted list, Ctrl Shift 7 a numbered one, Ctrl Shift 9 a checklist. Tab and Shift Tab move an item down or up a level. At the start of a line, typing a dash or asterisk and a space starts a bulleted list, "1." and a space a numbered list, square brackets and a space a checklist; one to six hash signs and a space make a heading, a greater-than sign and a space a Quote, and three backticks a code block.
+Ctrl Shift 8 starts a bulleted list, Ctrl Shift 7 a numbered one, Ctrl Shift 9 a checklist. Tab and Shift Tab move an item down or up a level. At the start of a line, typing a dash or asterisk and a space starts a bulleted list, "1." and a space a numbered list, square brackets and a space a checklist; one to six hash signs and a space make a heading, a greater-than sign and a space a Quote, and three backticks a code block. A list pasted from a web page, Google Docs or Word stays a list, with its levels, checkboxes and number styles.
 
 ## Styles
 

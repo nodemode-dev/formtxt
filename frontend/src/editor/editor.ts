@@ -17,6 +17,7 @@ import { fromPM, toPM } from './convert';
 import { collapsePlugin, expandMatch, findKey, findMatches, findPlugin, rules, uniqueIds } from './plugins';
 import type { DocTab, Section, Style } from '../engine/model';
 import { GAP, Paginator, cloneHit, pagesKey, pagesPlugin } from './pages';
+import { pastedLists, pastedSlice } from './paste-lists';
 import { Ruler } from './ruler';
 import { layoutTabs } from './tabs';
 import { addRowAfter, goToNextCell, isInTable } from 'prosemirror-tables';
@@ -123,6 +124,7 @@ export class DocEditor {
   private readonly spacingSelect: HTMLSelectElement;
   private outlineFrame = 0;
   private readonly states = new Map<string, EditorState>();
+  private pastedLists = false;
   activeTab = '';
   private readonly tabsList: HTMLElement;
   private painter: { marks: readonly Mark[]; para: Record<string, unknown> | null } | null = null;
@@ -282,6 +284,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
             return true;
           },
         },
+        transformPastedHTML: (html) => { const out = pastedLists(html); this.pastedLists = out !== html; return out; },
+        transformPasted: (slice, view) => { const lists = this.pastedLists; this.pastedLists = false; return pastedSlice(slice, view, lists); },
         handlePaste: (_view, e) => {
           const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
           if (!files.length) return false;
