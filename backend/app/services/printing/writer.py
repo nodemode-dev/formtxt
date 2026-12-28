@@ -8,7 +8,6 @@ from copy import copy
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from pypdf import PdfReader
 from PIL import Image as PILImage
 from PIL import ImageDraw, ImageEnhance
 from reportlab.lib.colors import Color, HexColor
@@ -17,8 +16,11 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, FrameBreak, Image, NextPageTemplate, PageBreak,
                                 PageTemplate, Paragraph, Spacer, Table)
+from reportlab.platypus.doctemplate import LayoutError
 
-from . import fonts
+from app.services.exchange import common
+
+from . import fonts, references
 from .charts import chart_flowable
 from .tagging import Elem, Tagged, artifact_begin, artifact_end, write_structure
 
@@ -32,6 +34,7 @@ LOOK_LINE = {
 CHART_COLORS = {"orange": "#f97316", "blue": "#3b82f6", "teal": "#14b8a6", "amber": "#f59e0b", "rose": "#f43f5e",
                 "green": "#22c55e", "cyan": "#06b6d4", "pink": "#ec4899", "violet": "#8b5cf6", "gray": "#6b7280"}
 MAX_PAGES = 5000
+MAX_PASSES = 4
 
 
 def color(value: str | None, fallback: str = "#000000") -> Color:
@@ -151,10 +154,12 @@ class TabLine(Flowable):
 
 
 class Ctx:
-    def __init__(self, doc: dict, media: dict[str, bytes], tmp: Path) -> None:
+    def __init__(self, doc: dict, media: dict[str, bytes], tmp: Path, notes: references.Notes, labels: dict[str, str]) -> None:
         self.doc = doc
         self.media = media
         self.tmp = tmp
+        self.notes = notes
+        self.labels = labels
         self.styles = doc.get("styles") or {}
         self.warnings: list[str] = []
         self.counters = [0] * 9
@@ -170,6 +175,9 @@ class Ctx:
     def warn(self, text: str) -> None:
         if text and text not in self.warnings:
             self.warnings.append(text)
+
+    def markup(self, text: str, fam: fonts.Family) -> str:
+        return text_markup(self, text, fam)
 
     def drawing(self, group: str, key: str) -> tuple[str, int, int] | None:
         import base64
@@ -282,7 +290,7 @@ def plain_text(content: list) -> str:
             out.append(" ")
         elif t == "field":
             out.append(str(run.get("result", "")))
-        elif run.get("text"):
+        elif run.get("text") and t != "noteRef":
             out.append(str(run["text"]))
     return "".join(out).strip()
 
@@ -380,7 +388,7 @@ def build_style(ctx: Ctx, block: dict, extra_left: float = 0.0) -> tuple[Paragra
     before = props.get("spaceBefore")
     after = props.get("spaceAfter")
     st = ParagraphStyle(
-        "p", fontName=fam.faces["regular"], fontSize=size, leading=size * ls, textColor=color(str(run.get("color") or "#000000")),
+        "p", fontName=fam.faces["regular"], fontSize=size, leading=size * ls * 1.2, textColor=color(str(run.get("color") or "#000000")),
         alignment=ALIGN.get(align, TA_LEFT), leftIndent=left, rightIndent=right, firstLineIndent=float(props.get("indentFirst") or 0),
         spaceBefore=float(before if before is not None else para.get("spaceBefore") or 0),
         spaceAfter=float(after if after is not None else para.get("spaceAfter") or 0),
@@ -391,9 +399,11 @@ def build_style(ctx: Ctx, block: dict, extra_left: float = 0.0) -> tuple[Paragra
     return st, run, para
 
 
-def list_label(ctx: Ctx, info: dict) -> str:
+def list_label(ctx: Ctx, info: dict, scheme: str = "") -> str:
     level = max(0, min(8, int(info.get("level") or 0)))
     kind = info.get("kind")
+    for deeper in range(level + 1, 9):
+        ctx.counters[deeper] = 0
     if kind == "check":
         return "[x]" if info.get("checked") else "[ ]"
     if kind == "bullet":
@@ -401,8 +411,8 @@ def list_label(ctx: Ctx, info: dict) -> str:
     if info.get("start") is not None:
         ctx.counters[level] = int(info["start"]) - 1
     ctx.counters[level] += 1
-    for deeper in range(level + 1, 9):
-        ctx.counters[deeper] = 0
+    if scheme:
+        return common.multilevel_label(scheme, level, ctx.counters)
     fmt = str(info.get("format") or ("decimal", "lower-alpha", "lower-roman")[level % 3])
     return f"{info.get('prefix') or ''}{number_text(ctx.counters[level], fmt)}{info.get('suffix') if info.get('suffix') is not None else '.'}"
 
@@ -411,22 +421,28 @@ def paragraph_flowables(ctx: Ctx, block: dict, avail: float, parent: Elem, top: 
     info = block.get("list")
     extra = 0.0
     run_base, para_base = ctx.resolve(str(block.get("style") or "Normal"))
+    scheme, room = "", 18.0
     if info:
-        extra = 18.0 * (int(info.get("level") or 0) + 1)
+        scheme = common.scheme_of(block)
+        depth = max(0, min(8, int(info.get("level") or 0)))
+        if scheme:
+            room = common.LABEL_EM[scheme][depth] * float((run_base or {}).get("size") or 11.0) + 3.0
+        extra = 18.0 * depth + room
     else:
         ctx.counters = [0] * 9
     st, run, para = build_style(ctx, block, extra)
     fam = ctx.fam(str(run.get("font") or "Inter"))
-    content =[r for r in (block.get("content") or []) if isinstance(r, dict)]
+    content = [x for r in (block.get("content") or []) if isinstance(r, dict)
+               for x in (common.field_runs(r) if r.get("type") == "mergefield" or r.get("type") == "control" and r.get("kind") != "checkbox" else [r])]
     level = int(para.get("outlineLevel") or 0)
     text = plain_text(content)
     if info:
-        st.bulletIndent = max(0.0, st.leftIndent - 18.0)
+        st.bulletIndent = max(0.0, st.leftIndent - room)
         bullet = str(info.get("bullet") or BULLETS[int(info.get("level") or 0) % 4])
         st.bulletFontName = fam.faces["regular"] if info.get("kind") == "number" or (fam.bundled and all(fam.covers(ch) == fam.faces["regular"] for ch in bullet)) else "Helvetica"
         st.bulletFontSize = st.fontSize
         st.firstLineIndent = 0
-        label = list_label(ctx, info)
+        label = list_label(ctx, info, scheme)
     else:
         label = ""
     images = [r for r in content if r.get("type") == "image" or (r.get("type") == "shape" and ctx.drawing("shapes", shape_key(r)))]
@@ -494,6 +510,16 @@ def paragraph_flowables(ctx: Ctx, block: dict, avail: float, parent: Elem, top: 
         elif t == "math":
             ctx.warn("Equations are written as their LaTeX source.")
             parts.append(text_markup(ctx, str(r.get("latex", "")), fam))
+        elif t == "noteRef":
+            parts.append(ctx.notes.mark(r))
+        elif t in ("bookmark", "indexEntry"):
+            continue
+        elif t == "crossRef" and r.get("what") == "page":
+            parts.append(text_markup(ctx, ctx.labels.get(references.target_of(r)) or str(r.get("text") or ""), fam))
+        elif t in ("linkChip", "onlineVideo"):
+            parts.append(run_markup(ctx, {"text": str(r.get("text") or r.get("title") or r.get("href") or r.get("link") or ""), "marks": {"link": r.get("href") or r.get("link")}}, {"size": st.fontSize}, fam))
+        elif t == "control" and r.get("kind") == "checkbox":
+            parts.append("[x]" if r.get("checked") else "[ ]")
         elif r.get("text"):
             parts.append(text_markup(ctx, str(r["text"]), fam))
         elif r.get("label") or r.get("name"):
@@ -764,10 +790,25 @@ def blocks_flowables(ctx: Ctx, body: list, avail: float, parent: Elem, top: bool
         if not isinstance(block, dict):
             continue
         t = block.get("type")
+        if t not in ("paragraph", *common.KEEPS_COUNT):
+            ctx.counters = [0] * 9
         if t == "paragraph":
             if header or text_color:
                 block = {**block, "content": [{**r, "marks": {**(r.get("marks") or {}), **({"bold": True} if header else {}), **({"color": text_color} if text_color and not (r.get("marks") or {}).get("color") else {})}} if r.get("type") == "text" else r for r in block.get("content") or []]}
-            out.extend(paragraph_flowables(ctx, block, avail, parent, top))
+            flows = paragraph_flowables(ctx, block, avail, parent, top)
+            names = [str(block.get("id") or ""), *(f"bm:{r.get('name')}" for r in block.get("content") or [] if isinstance(r, dict) and r.get("type") == "bookmark")]
+            names = [n for n in names if n in ctx.notes.wanted]
+            if flows and names:
+                flows[0].names = names
+            out.extend(flows)
+        elif t == "component":
+            out.extend(blocks_flowables(ctx, block.get("content") or [], avail, parent, top, header, text_color))
+        elif t in references.GENERATED:
+            ctx.last_list_parent = None
+            out.extend(references.generated(ctx, block, parent))
+        elif t == "signatureLine":
+            ctx.last_list_parent = None
+            out.extend(references.signature(ctx, block, avail, parent))
         elif t == "code":
             out.extend(code_flowables(ctx, block, avail, parent))
         elif t == "table":
@@ -800,14 +841,15 @@ def same_geometry(a: dict, b: dict) -> bool:
 
 
 class Builder:
-    def __init__(self, doc: dict, media: dict[str, bytes], tmp: Path, tagged: bool) -> None:
+    def __init__(self, doc: dict, media: dict[str, bytes], tmp: Path, tagged: bool, notes: references.Notes, labels: dict[str, str], total: int) -> None:
         self.doc = doc
-        self.ctx = Ctx(doc, media, tmp)
+        self.ctx = Ctx(doc, media, tmp, notes, labels)
+        self.labels: dict[str, str] = {}
         self.tagged = tagged
         self.sections = doc["sections"]
         self.by_id = {s["id"]: s for s in self.sections}
         self.settings = doc.get("settings") or {}
-        self.total = 1
+        self.total = total
         self.pages: dict[int, tuple[int, str, int, bool]] = {}
         self.outline_last = 0
 
@@ -818,7 +860,8 @@ class Builder:
         self.ctx.counters = [0] * 9
         flat = []
         for tab in self.doc.get("tabs") or []:
-            flat.extend(tab.get("body") or [])
+            body = tab.get("body") or []
+            flat.extend(common.numbered_headings(body) if self.settings.get("headingNumbers") else body)
         group: list = []
 
         def flush() -> None:
@@ -839,6 +882,7 @@ class Builder:
                 elif t == "columnBreak":
                     story.append(FrameBreak() if geo["cols"] > 1 else PageBreak())
                 else:
+                    self.ctx.counters = [0] * 9
                     nxt = self.by_id.get(str(block.get("next")))
                     if nxt is None:
                         continue
@@ -859,6 +903,8 @@ class Builder:
         flush()
         if not story:
             story.append(Spacer(1, 1))
+        if self.ctx.notes.runs:
+            story.append(references.Closing())
         return story, root
 
     def header_text(self, sec: dict, which: str, where: str) -> dict | None:
@@ -927,7 +973,7 @@ class Builder:
 
         return draw
 
-    def build(self, title: str) -> tuple[bytes, Elem]:
+    def build(self, title: str, notes_at_end: bool = False) -> tuple[bytes, Elem]:
         buf = io.BytesIO()
         meta = self.doc.get("meta") or {}
         keywords = meta.get("keywords") or []
@@ -943,7 +989,19 @@ class Builder:
         story, root = self.story()
         builder = self
 
+        notes = references.Footnotes(self.ctx, root, notes_at_end)
+
+        def before() -> None:
+            doc.canv.setNamedCB(references.NOTE_CALL, lambda canv, _kind, label: notes.placed.setdefault(int(label), (canv.getPageNumber(), doc.frame)))
+            for frame in doc.pageTemplate.frames:
+                frame.bottomPadding = 0
+
         def after(flowable) -> None:
+            names = getattr(flowable, "names", None)
+            if names:
+                num, sid = builder.pages[doc.canv.getPageNumber()][:2]
+                for name in names:
+                    builder.labels.setdefault(name, number_text(num, str(builder.by_id[sid].get("pageNumberFormat") or "decimal")))
             outline = getattr(flowable, "outline", None)
             if outline and builder.tagged:
                 text, level = outline
@@ -953,6 +1011,9 @@ class Builder:
                 doc.canv.addOutlineEntry(text[:200], key, level - 1, closed=False)
                 builder.outline_last = level
 
+        doc.beforePage = before
+        doc.afterPage = lambda: notes.draw(doc)
+        doc.filterFlowables = lambda flowables: notes.make_room(doc, flowables)
         doc.afterFlowable = after
         self.outline_last = 0
         self.pages = {}
@@ -966,17 +1027,29 @@ def render(doc: dict, media: dict[str, bytes], tagged: bool = True) -> tuple[byt
     try:
         title = str(doc.get("title") or "Document")
         needs_total = "{NUMPAGES}" in repr([s.get("headers") for s in doc["sections"]]) + repr([s.get("footers") for s in doc["sections"]])
-        builder = Builder(doc, media, tmp, tagged)
-        data, root = builder.build(title)
-        if needs_total:
-            builder = Builder(doc, media, tmp, tagged)
-            builder.total = 1
-            builder.total = len(PdfReader(io.BytesIO(data)).pages)
-            data, root = builder.build(title)
+        notes = references.Notes(doc)
+        total, labels, notes_at_end = 1, {}, False
+        pictures, drawings, warnings = {}, {}, {}
+        for _ in range(MAX_PASSES):
+            builder = Builder(doc, media, tmp, tagged, notes, labels, total)
+            builder.ctx.picture_cache, builder.ctx.drawing_cache = pictures, drawings
+            try:
+                data, root = builder.build(title, notes_at_end)
+            except LayoutError:
+                if notes_at_end or not notes.footnotes:
+                    raise
+                notes_at_end = True
+                builder = Builder(doc, media, tmp, tagged, notes, labels, total)
+                builder.ctx.picture_cache, builder.ctx.drawing_cache = pictures, drawings
+                data, root = builder.build(title, True)
+            warnings.update(dict.fromkeys(builder.ctx.warnings))
+            if labels == builder.labels and (not needs_total or total == builder.total):
+                break
+            total, labels = builder.total, builder.labels
         stats = {"elements": 0, "headings": builder.ctx.headings}
         if tagged:
             data, stats = write_structure(data, root, title, str((doc.get("meta") or {}).get("language") or "en-US"), builder.ctx.headings)
-        info = {"pages": builder.total, "warnings": builder.ctx.warnings, "tagged": stats, "bytes": len(data)}
+        info = {"pages": builder.total, "warnings": list(warnings), "tagged": stats, "bytes": len(data)}
         return data, info
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

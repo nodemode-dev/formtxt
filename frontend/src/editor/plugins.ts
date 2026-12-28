@@ -69,23 +69,30 @@ export interface FindState {
   query: string;
   regex: boolean;
   caseSensitive: boolean;
-  matches: Array<{ from: number; to: number }>;
+  matches: Match[];
   current: number;
   error: string;
+  capped: boolean;
+  ended: boolean;
 }
 
-export const findKey = new PluginKey<FindState>('find');
+export interface Match { from: number; to: number; hit: RegExpExecArray }
 
-export function findMatches(doc: EditorState['doc'], query: string, regex: boolean, caseSensitive: boolean): { matches: Array<{ from: number; to: number }>; error: string } {
-  const out: Array<{ from: number; to: number }> = [];
-  if (!query) return { matches: out, error: '' };
+export const findKey = new PluginKey<FindState>('find');
+const SHOWN_MATCHES = 5000;
+
+export function findMatches(doc: EditorState['doc'], query: string, regex: boolean, caseSensitive: boolean, most = SHOWN_MATCHES): { matches: Match[]; error: string; capped: boolean } {
+  const out: Match[] = [];
+  let capped = false;
+  if (!query) return { matches: out, error: '', capped };
   let re: RegExp;
   try {
     re = new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'g' : 'gi');
   } catch (e) {
-    return { matches: out, error: (e as Error).message };
+    return { matches: out, error: (e as Error).message, capped };
   }
   doc.descendants((node, pos) => {
+    if (capped) return false;
     if (!node.isTextblock) return true;
     let text = '';
     const map: number[] = [];
@@ -96,26 +103,47 @@ export function findMatches(doc: EditorState['doc'], query: string, regex: boole
     });
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) && out.length < 5000) {
+    while ((m = re.exec(text))) {
       if (m[0].length === 0) { re.lastIndex++; continue; }
-      out.push({ from: map[m.index], to: map[m.index + m[0].length - 1] + 1 });
+      if (out.length >= most) { capped = true; break; }
+      out.push({ from: map[m.index], to: map[m.index + m[0].length - 1] + 1, hit: m });
     }
     return false;
   });
-  return { matches: out, error: '' };
+  return { matches: out, error: '', capped };
+}
+
+export function expandMatch(template: string, m: RegExpExecArray, code: boolean): string {
+  const words = (v: string | undefined): string => (code ? v ?? '' : (v ?? '').replace(/\n/g, ''));
+  return template.replace(/\$(\$|&|`|'|<[^>]*>|\d{1,2})/g, (all: string, k: string) => {
+    if (k === '$') return '$';
+    if (k === '&') return words(m[0]);
+    if (k === '`') return words(m.input.slice(0, m.index));
+    if (k === "'") return words(m.input.slice(m.index + m[0].length));
+    if (k[0] === '<') return m.groups ? words(m.groups[k.slice(1, -1)]) : all;
+    const n = Number(k);
+    if (n > 0 && n < m.length) return words(m[n]);
+    const one = Number(k[0]);
+    return k.length === 2 && one > 0 && one < m.length ? words(m[one]) + k[1] : all;
+  });
 }
 
 export const findPlugin = new Plugin<FindState>({
   key: findKey,
   state: {
-    init: () => ({ query: '', regex: false, caseSensitive: false, matches: [], current: -1, error: '' }),
+    init: () => ({ query: '', regex: false, caseSensitive: false, matches: [], current: -1, error: '', capped: false, ended: false }),
     apply(tr, value, _old, state) {
-      const meta = tr.getMeta(findKey) as Partial<FindState> | undefined;
+      const meta = tr.getMeta(findKey) as (Partial<FindState> & { after?: number }) | undefined;
       if (!meta && !tr.docChanged) return value;
-      const next = { ...value, ...(meta ?? {}) };
+      const { after, ...set } = meta ?? {};
+      const next = { ...value, ...set };
       const found = findMatches(state.doc, next.query, next.regex, next.caseSensitive);
-      const current = found.matches.length ? Math.min(Math.max(next.current, 0), found.matches.length - 1) : -1;
-      return { ...next, matches: found.matches, error: found.error, current };
+      const at = value.matches[value.current];
+      const from = after ?? (!meta && at ? tr.mapping.map(at.from, 1) : undefined);
+      const later = from === undefined ? -1 : found.matches.findIndex((m) => m.from >= from);
+      const ended = found.matches.length > 0 && (after !== undefined ? later < 0 : !meta && value.ended);
+      const current = found.matches.length ? Math.min(Math.max(later < 0 ? next.current : later, 0), found.matches.length - 1) : -1;
+      return { ...next, matches: found.matches, error: found.error, capped: found.capped, ended, current };
     },
   },
   props: {

@@ -30,7 +30,8 @@ def export(doc: dict, media: dict[str, bytes], fmt: str) -> tuple[bytes, str, st
     from app.services import package
     doc, media = package.prune(doc, media)
     from app.services.exchange import flatten
-    doc = common.xml_safe(flatten.prepare(doc, fmt in ("docx", "dotx")))
+    counts = fmt in ("docx", "dotx", "odt") and len(common.doc_tabs(doc)) < 2
+    doc = common.xml_safe(flatten.prepare(doc, fmt in ("docx", "dotx"), counts))
     if fmt in ("docx", "dotx"):
         from app.services.exchange import docx_out
         data = docx_out.build(doc, media, fmt == "dotx")
@@ -55,7 +56,7 @@ def export(doc: dict, media: dict[str, bytes], fmt: str) -> tuple[bytes, str, st
     return data, FORMATS[fmt][1], f"{safe_name(str(doc.get('title') or ''))}.{fmt}"
 
 
-def read(name: str, data: bytes) -> tuple[dict, dict[str, bytes]]:
+def read(name: str, data: bytes, left: list[str] | None = None) -> tuple[dict, dict[str, bytes]]:
     kind = READABLE.get(_ext(name))
     if kind is None:
         raise Unsupported(f"{name}: FormTxt opens .ftxt, .docx, .dotx, .odt, .rtf, .html, .htm, .doc, .md and .txt files.")
@@ -78,7 +79,7 @@ def read(name: str, data: bytes) -> tuple[dict, dict[str, bytes]]:
         from app.services.exchange import md_in as reader
     else:
         from app.services.exchange import doc_in as reader
-    doc, media = reader.read(data, name)
+    doc, media = reader.read(data, name, left) if kind in ("docx", "doc") else reader.read(data, name)
     if not doc.get("title") or doc["title"] == "Imported document":
         doc["title"] = common.title_of(name)
     doc["title"] = str(doc["title"]).strip()[:200] or "Imported document"

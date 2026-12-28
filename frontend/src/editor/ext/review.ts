@@ -3,7 +3,7 @@ import { Plugin } from 'prosemirror-state';
 import { commands, type CommandRegistry, type CommandParam } from '../../engine/registry';
 import { toast } from '../../ui/toast';
 import type { DocEditor } from '../editor';
-import { addPlugin, onDocumentLoaded } from './plugins';
+import { addPlugin, onDocumentAdopted, onDocumentLoaded } from './plugins';
 import { addMenuItems, openPanel, togglePanel } from './ui';
 import { type Mode, bind, ed, me, notify, onChange, view } from './review/core';
 import { askCompare, runCompare } from './review/compare';
@@ -99,6 +99,10 @@ export function register(reg: CommandRegistry, e: DocEditor): void {
     paintSheet();
     notify();
   });
+  onDocumentAdopted(() => {
+    if (currentMode() !== 'viewing' && (currentMode() === 'suggesting') !== !!e.doc?.settings.trackChanges) syncModeFromDoc();
+    notify();
+  });
   onChange(paintSheet);
   onChange(refreshBadges);
 
@@ -143,7 +147,7 @@ export function register(reg: CommandRegistry, e: DocEditor): void {
     return setMode(m as Mode);
   });
   add('review.toggleTracking', 'Track changes', 'Switch between Editing and Suggesting. In Suggesting, typing becomes insertions and deletions stay struck through until accepted.', [], () => setMode(currentMode() === 'suggesting' ? 'editing' : 'suggesting'), ['Ctrl+Alt+E']);
-  add('review.listChanges', 'List tracked changes', 'List tracked insertions and deletions in the open tab.', [], () => collectChanges(view().state.doc).map((c) => ({ id: c.key, kind: ({ ins: 'insertion', del: 'deletion', fmt: 'formatting', split: 'paragraph split', join: 'paragraph join', pfmt: 'paragraph formatting' } as const)[c.kind], author: c.author, time: c.time, text: c.text, ...(c.ops ? { ops: c.ops } : {}) })));
+  add('review.listChanges', 'List tracked changes', 'List tracked insertions and deletions in the open tab.', [], () => collectChanges(view().state.doc).map((c) => ({ id: c.key, kind: ({ ins: 'insertion', del: 'deletion', fmt: 'formatting', split: 'paragraph split', join: 'paragraph join', pfmt: 'paragraph formatting', rowIns: 'row insertion', rowDel: 'row deletion' } as const)[c.kind], author: c.author, time: c.time, text: c.text, ...(c.ops ? { ops: c.ops } : {}) })));
   add('review.acceptChange', 'Accept change', 'Accept the tracked change at the caret or selection, or the one with the given id.', [str('id', 'Change id from review.listChanges')], (p) => applyChanges(pickChange(String(p.id ?? '')), true));
   add('review.rejectChange', 'Reject change', 'Reject the tracked change at the caret or selection, or the one with the given id.', [str('id', 'Change id from review.listChanges')], (p) => applyChanges(pickChange(String(p.id ?? '')), false));
   add('review.nextChange', 'Next change', 'Select the next tracked change.', [], () => { const c = moveToChange(1); if (!c) throw new Error('There are no tracked changes.'); return c.key; });

@@ -1,5 +1,6 @@
 import { type CommandRegistry, commands } from '../../../engine/registry';
 import { api } from '../../../io/api';
+import { saveDocument } from '../../../io/saver';
 import { signedUrl } from '../../../io/signed-url';
 import { keyHeaders } from '../../../io/window-key';
 import { Dialog } from '../../../ui/dialog';
@@ -31,7 +32,7 @@ function docId(): string {
 
 async function saveNow(): Promise<void> {
   const doc = ed.current();
-  if (doc) await api.put(`/documents/${encodeURIComponent(doc.id)}`, doc);
+  if (doc) await saveDocument(doc);
 }
 
 function origin(lan = false): string {

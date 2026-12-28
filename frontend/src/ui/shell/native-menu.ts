@@ -94,7 +94,7 @@ export class NativeMenus {
         ...(this.commands.get(this.preferencesId) ? [await this.preferences(api, run)] : []),
         await api.PredefinedMenuItem.new({ item: 'Separator' }),
         await api.PredefinedMenuItem.new({ item: 'Hide' }),
-        await api.PredefinedMenuItem.new({ item: 'Quit' }),
+        await this.quit(api),
       ] as never[] }));
       for (const def of this.menus()) {
         const list = typeof def.items === 'function' ? def.items() : def.items;
@@ -126,6 +126,11 @@ export class NativeMenus {
     const text = cmd ? this.commands.label(cmd).replace(/\.\.\.$/, '') + '...' : 'Preferences...';
     const opts = { text, enabled: true, action: () => run(id) };
     try { return await api.MenuItem.new({ ...opts, accelerator: 'CmdOrCtrl+,' }); } catch { return api.MenuItem.new(opts); }
+  }
+
+  private async quit(api: Api): Promise<unknown> {
+    const close = (): void => { void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().close()).catch(() => undefined); };
+    try { return await api.MenuItem.new({ text: `Quit ${this.appName}`, accelerator: 'CmdOrCtrl+Q', action: close }); } catch { return api.PredefinedMenuItem.new({ item: 'Quit' }); }
   }
 
   private enabled(id: string): boolean {

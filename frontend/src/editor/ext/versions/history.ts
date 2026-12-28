@@ -1,5 +1,5 @@
 import { commands } from '../../../engine/registry';
-import { api } from '../../../io/api';
+import { saveDocument } from '../../../io/saver';
 import { signedUrl } from '../../../io/signed-url';
 import { Dialog } from '../../../ui/dialog';
 import { el, patchList, setClass, setDisabled, setHidden, setText } from '../../../ui/dom';
@@ -99,7 +99,7 @@ export function historyElement(ed: DocEditor): HTMLElement {
 export async function saveNamed(name: string): Promise<VersionRow> {
   requireView(editor!);
   const cur = editor!.current();
-  if (cur) await api.put(`/documents/${encodeURIComponent(cur.id)}`, cur);
+  if (cur) await saveDocument(cur);
   const row = await vx.name(editor!.docId(), name.trim());
   await refreshHistory();
   select(row.id);

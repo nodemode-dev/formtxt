@@ -29,7 +29,7 @@ SECT_ORDER = ["headerReference", "footerReference", "footnotePr", "endnotePr", "
 TBLPR_ORDER = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize", "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd",
                "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook"]
 TCPR_ORDER = ["cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar", "textDirection", "tcFitText", "vAlign", "hideMark"]
-TRPR_ORDER = ["cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden"]
+TRPR_ORDER = ["cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden", "ins", "del", "trPrChange"]
 ALIGN = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT, "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
 UNDERLINE = {True: WD_UNDERLINE.SINGLE, "single": WD_UNDERLINE.SINGLE, "double": WD_UNDERLINE.DOUBLE, "dotted": WD_UNDERLINE.DOTTED, "dash": WD_UNDERLINE.DASH, "wavy": WD_UNDERLINE.WAVY}
 BORDER_STYLE = {"solid": "single", "dashed": "dash", "dotted": "dotted", "double": "double", "none": "nil"}
@@ -89,6 +89,13 @@ def shd(fill: str) -> object:
     return el
 
 
+def num_pr(nid: int, level: int = 0):
+    node = OxmlElement("w:numPr")
+    put(node, "w:ilvl", ["ilvl", "numId"], val=level)
+    put(node, "w:numId", ["ilvl", "numId"], val=nid)
+    return node
+
+
 class DocxWriter:
     def __init__(self, doc: dict, media: dict[str, bytes]) -> None:
         self.src = doc
@@ -100,6 +107,7 @@ class DocxWriter:
         self.num_root = None
         self.next_abs = 1
         self.next_num = 1
+        self.heading_num = 0
         self.used_cells: set = set()
         self.pending_break = False
         self.seen_hf: set[str] = set()
@@ -148,14 +156,14 @@ class DocxWriter:
                         self.pmark.setdefault(b.get("id"), {})["del"] = props["rvJoin"]
                     for r in b.get("content") or []:
                         t = r.get("type")
+                        marks = r.get("marks") or {}
+                        for cid in docx_rev.ids_of(marks.get("comment")):
+                            if cid in comments and cid not in seen:
+                                seen.append(cid)
                         if t == "text":
-                            marks = r.get("marks") or {}
                             link = str(marks.get("link") or "")
                             if link.startswith("#") and not link.startswith("#bm:") and len(link) > 1:
                                 wanted.add(link[1:])
-                            for cid in docx_rev.ids_of(marks.get("comment")):
-                                if cid in comments and cid not in seen:
-                                    seen.append(cid)
                         elif t == "crossRef" and r.get("kind") in ("heading", "caption") and r.get("target"):
                             wanted.add(str(r["target"]))
         n = 0
@@ -178,6 +186,8 @@ class DocxWriter:
         self.metadata()
         self.setup_styles()
         self.setup_numbering()
+        if (self.src.get("settings") or {}).get("headingNumbers"):
+            self.number_headings()
         self.setup_settings()
         self.notes = notes.DocxNotes(self, self.src.get("notes") or {})
         first = self.order[0] if self.order else None
@@ -346,7 +356,7 @@ class DocxWriter:
             put(rpr, "w:rFonts", RPR_ORDER, ascii=font, hAnsi=font, cs=font, eastAsia=font)
         if marks.get("code") and not font:
             put(rpr, "w:rFonts", RPR_ORDER, ascii="Consolas", hAnsi="Consolas", cs="Consolas", eastAsia="Consolas")
-        for key, tag in (("bold", "w:b"), ("italic", "w:i"), ("allCaps", "w:caps"), ("smallCaps", "w:smallCaps"), ("strike", "w:strike")):
+        for key, tag in (("bold", "w:b"), ("bold", "w:bCs"), ("italic", "w:i"), ("italic", "w:iCs"), ("allCaps", "w:caps"), ("smallCaps", "w:smallCaps"), ("strike", "w:strike")):
             if marks.get(key):
                 put(rpr, tag, RPR_ORDER)
         if marks.get("color"):
@@ -423,8 +433,12 @@ class DocxWriter:
             ind["hanging" if first < 0 else "firstLine"] = twips(abs(first))
         if ind:
             put(ppr, "w:ind", PPR_ORDER, **ind)
-        if props.get("align") in ALIGN:
-            put(ppr, "w:jc", PPR_ORDER, val={"justify": "both"}.get(props["align"], props["align"]))
+        align = props.get("align")
+        if common.is_rtl(props):
+            put(ppr, "w:bidi", PPR_ORDER)
+            align = common.MIRROR.get(align, align)
+        if align in ALIGN:
+            put(ppr, "w:jc", PPR_ORDER, val={"justify": "both"}.get(align, align))
 
     def setup_numbering(self) -> None:
         part = self.d.part.numbering_part
@@ -432,38 +446,64 @@ class DocxWriter:
         for child in list(self.num_root):
             self.num_root.remove(child)
 
-    def add_abstract(self, items: list[dict]) -> int:
-        levels: dict[int, dict] = {}
-        for it in items:
-            lv = min(int(it.get("level", 0) or 0), 8)
-            levels.setdefault(lv, it)
+    def add_abstract(self, levels: dict[int, dict]) -> int:
         aid = self.next_abs
         self.next_abs += 1
         lvls = []
         for lv in range(9):
-            it = levels.get(lv) or levels.get(0) or {}
+            block = levels.get(lv) or levels.get(0) or {}
+            it = block.get("list") or {}
+            scheme = common.scheme_of(block) if block else ""
             kind = it.get("kind", "bullet")
             left, hang = 720 + 360 * lv, 360
             if kind == "number":
                 fmt = common.list_format(it if lv in levels else {}, lv)
                 pre, suf = it.get("prefix", ""), it.get("suffix", ".")
                 text = f"{pre}%{lv + 1}{'.' if suf is None else suf}"
+                legal = ""
+                if scheme:
+                    fmt, text = common.MULTILEVEL[scheme][lv]
+                    legal = "<w:isLgl/>" if (scheme, lv) == ("article", 1) else ""
+                    hang = int(common.LABEL_EM[scheme][lv] * 220)
+                    left = 360 * lv + hang + 60
                 first = int(it.get("start") or 1) if lv in levels else 1
-                lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="{first}"/><w:numFmt w:val="{NUMFMT[fmt]}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+                lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="{first}"/><w:numFmt w:val="{NUMFMT[fmt]}"/>{legal}<w:lvlText w:val={quoteattr(text)}/><w:lvlJc w:val="left"/>'
                             f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr></w:lvl>')
             else:
                 ch = (it.get("bullet") if lv in levels else None) or ("•", "◦", "▪")[lv % 3]
-                from xml.sax.saxutils import quoteattr
                 lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val={quoteattr(ch)}/><w:lvlJc w:val="left"/>'
                             f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr></w:lvl>')
-        xml = f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>{"".join(lvls)}</w:abstractNum>'
-        node = parse_xml(xml)
+        self.put_abstract(aid, lvls)
+        return aid
+
+    def put_abstract(self, aid: int, lvls: list[str]) -> None:
+        node = parse_xml(f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>{"".join(lvls)}</w:abstractNum>')
         first_num = self.num_root.find(qn("w:num"))
         if first_num is not None:
             first_num.addprevious(node)
         else:
             self.num_root.append(node)
-        return aid
+
+    def number_headings(self) -> None:
+        aid = self.next_abs
+        self.next_abs += 1
+        lvls = []
+        for lv in range(9):
+            linked = f'<w:pStyle w:val="Heading{lv + 1}"/>' if lv < 3 else ""
+            text = ".".join(f"%{n + 1}" for n in range(lv + 1))
+            lvls.append(f'<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>{linked}<w:suff w:val="space"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+                        f'<w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>')
+        self.put_abstract(aid, lvls)
+        self.heading_num = self.add_num(aid)
+        for lv in range(3):
+            el = self.style_by_id(f"Heading{lv + 1}")
+            if el is None:
+                continue
+            ppr = el.find(qn("w:pPr"))
+            if ppr is None:
+                ppr = OxmlElement("w:pPr")
+                self.insert_style_child(el, ppr)
+            ins(ppr, num_pr(self.heading_num, lv), PPR_ORDER)
 
     def add_num(self, aid: int, level: int | None = None, start: int | None = None) -> int:
         nid = self.next_num
@@ -527,12 +567,13 @@ class DocxWriter:
         ln = (self.src.get("settings") or {}).get("lineNumbers")
         if ln:
             put(sp, "w:lnNumType", SECT_ORDER, countBy=1, restart="newPage" if ln == "page" else "continuous")
-        if s.get("pageColor") and sec is self.d.sections[0]:
+        if s.get("pageColor") and sp is self.d.sections[0]._sectPr:
             bg = OxmlElement("w:background")
             bg.set(qn("w:color"), common.hex_color(s["pageColor"], "ffffff").upper())
             self.d.element.insert(0, bg)
-            disp = OxmlElement("w:displayBackgroundShape")
-            self.d.settings.element.insert(0, disp)
+            settings = self.d.settings.element
+            before = [i for i, el in enumerate(settings) if local(el) in ("writeProtection", "view", "zoom", "removePersonalInformation", "removeDateAndTime", "doNotDisplayPageBoundaries")]
+            settings.insert(before[-1] + 1 if before else 0, OxmlElement("w:displayBackgroundShape"))
         self.headers(sec, s)
 
     def headers(self, sec, s: dict) -> None:
@@ -717,36 +758,52 @@ class DocxWriter:
             b = blocks[i]
             kind = b.get("type")
             if kind == "paragraph" and b.get("list"):
-                j = i
-                run = []
-                kinds: dict[int, str] = {}
-                while j < n and blocks[j].get("type") == "paragraph" and blocks[j].get("list"):
-                    lst = blocks[j]["list"]
-                    lv = min(int(lst.get("level", 0) or 0), 8)
-                    if lst.get("kind") != "check":
-                        if kinds.setdefault(lv, lst.get("kind")) != lst.get("kind") or (run and lv == 0 and lst.get("start") is not None and lst.get("kind") == "number"):
-                            break
-                    run.append(blocks[j])
+                j = i + 1
+                while j < n and (blocks[j].get("list") if blocks[j].get("type") == "paragraph" else blocks[j].get("type") in common.KEEPS_COUNT):
                     j += 1
-                self.emit_list(container, run)
+                while blocks[j - 1].get("type") != "paragraph":
+                    j -= 1
+                self.emit_list(container, blocks[i:j])
                 i = j
                 continue
             self.emit_block(container, b)
             i += 1
 
     def emit_list(self, container, items: list[dict]) -> None:
-        lists = [it["list"] for it in items]
-        aid = self.add_abstract([l for l in lists if l.get("kind") in ("bullet", "number")] or [{"kind": "bullet"}])
-        nid = self.add_num(aid)
-        for it in items:
+        counter = common.ListCounter()
+        groups: list[dict[int, dict]] = []
+        where: dict[int, int] = {}
+        for i, it in enumerate(items):
+            if it.get("type") != "paragraph" or it["list"].get("kind") == "check":
+                continue
+            level = min(int(it["list"].get("level", 0) or 0), 8)
+            shape = common.list_shape(it)
+            at = next((n for n, g in enumerate(groups) if level not in g or common.list_shape(g[level]) == shape), len(groups))
+            if at == len(groups):
+                groups.append({})
+            groups[at].setdefault(level, it)
+            where[i] = at
+        abstracts = [self.add_abstract(g) for g in groups]
+        nums = [self.add_num(aid) for aid in abstracts]
+        counts: list[dict[int, int]] = [{} for _ in groups]
+        for i, it in enumerate(items):
+            if it.get("type") != "paragraph":
+                self.emit_block(container, it)
+                continue
             lst = it["list"]
             level = min(int(lst.get("level", 0) or 0), 8)
+            counter.label(lst)
             if lst.get("kind") == "check":
                 self.emit_paragraph(container, it, None, check=lst)
                 continue
-            if lst.get("kind") == "number" and lst.get("start") is not None:
-                nid = self.add_num(aid, level, int(lst["start"]))
-            self.emit_paragraph(container, it, (nid, level))
+            at = where[i]
+            if lst.get("kind") == "number":
+                number = counter.counts[level]
+                if number != (counts[at][level] + 1 if level in counts[at] else int(groups[at][level]["list"].get("start") or 1)):
+                    nums[at] = self.add_num(abstracts[at], level, number)
+                counts[at][level] = number
+            counts[at] = {k: v for k, v in counts[at].items() if k <= level}
+            self.emit_paragraph(container, it, (nums[at], level))
 
     def emit_block(self, container, b: dict) -> None:
         kind = b.get("type")
@@ -872,6 +929,8 @@ class DocxWriter:
         ins(cpr, fr, PPR_ORDER)
         put(cpr, "w:spacing", PPR_ORDER, after=0, line=int(round(lines * base * 1.2 * 20)), lineRule="exact")
         put(cpr, "w:textAlignment", PPR_ORDER, val="baseline")
+        if common.is_rtl(b.get("props")):
+            put(cpr, "w:bidi", PPR_ORDER)
         r = cp.add_run(letter)
         marks["size"] = round(lines * base * 1.64, 1)
         if cap.get("font"):
@@ -909,6 +968,11 @@ class DocxWriter:
             level = min(int(check.get("level", 0) or 0), 8)
             props["indentLeft"] = 36 + 18 * level
             props["indentFirst"] = -18
+            if self.heading_num and style in ("Heading1", "Heading2", "Heading3"):
+                ins(ppr, num_pr(0), PPR_ORDER)
+        rtl = common.is_rtl(props)
+        if rtl and not props.get("align"):
+            props["align"] = common.rtl_align(props, common.resolved(self.styles, style)[1])
         self.apply_para(ppr, props)
         pm = self.pmark.get(b.get("id"))
         if pm:
@@ -921,6 +985,10 @@ class DocxWriter:
             self.checkbox(p, bool(check.get("checked")))
             p.add_run("\t")
         self.emit_runs(p, content, container)
+        if rtl:
+            for r in p._p.iter(qn("w:r")):
+                if common.reads_rtl("".join(t.text or "" for t in r.iter(qn("w:t"), qn("w:delText")))):
+                    put(r.get_or_add_rPr(), "w:rtl", RPR_ORDER)
         if bid is not None:
             self.bookmark_end(p, bid)
         self.last_p = p
@@ -951,45 +1019,77 @@ class DocxWriter:
         return h
 
     def emit_runs(self, p, runs: list[dict], container) -> None:
-        for run in runs:
-            kind = run.get("type")
-            if kind == "text":
-                self.emit_text(p, run)
-            elif kind == "tab":
-                p.add_run("\t")
-            elif kind == "break":
-                p.add_run().add_break()
-            elif kind == "image":
-                self.emit_image(p, run)
-            elif kind == "math":
-                if run.get("display"):
-                    p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), True)))
-                else:
-                    p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), False)))
-            elif kind == "field":
-                self.emit_field(p, run)
-            elif kind == "mergefield":
-                name = str(run.get("name") or "")
-                arg = f'"{name}"' if " " in name else name
-                self.field_runs(p, f"MERGEFIELD {arg} \\* MERGEFORMAT", f"«{name}»", run.get("marks"))
-            elif kind == "bookmark":
-                name = str(run.get("name") or "")
-                if docx_rev.BOOKMARK.match(name):
-                    self.bookmark_pair(p, name)
-            elif kind == "sequence":
-                self.emit_sequence(p, run)
-            elif kind == "crossRef":
-                self.emit_crossref(p, run)
-            elif kind == "control":
-                self.emit_control(p, run)
-            elif kind == "chip":
-                self.emit_chip(p, run)
-            elif kind == "shape":
-                text = str(run.get("text") or common.plain([r for blk in (run.get("content") or []) for r in (blk.get("content") or [])]))
-                if text:
-                    p.add_run(text)
-            elif kind in ("footnote", "endnote", "noteRef", "footnoteRef"):
-                self.notes.reference(p, run)
+        for i, run in enumerate(runs):
+            marks = run.get("marks") or {}
+            if run.get("type") == "text" or not any(marks.get(k) for k in ("comment", "ins", "del")):
+                self.emit_run(p, run, container)
+                continue
+            ids = docx_rev.ids_of(marks.get("comment"))
+            if ids:
+                self.sync_comments(p, ids)
+                self.fresh = False
+            before = len(p._p)
+            self.emit_run(p, run, container)
+            self.review_nodes(p, list(p._p)[before:], marks)
+            if ids and i + 1 < len(runs):
+                self.sync_comments(p, docx_rev.ids_of((runs[i + 1].get("marks") or {}).get("comment")))
+
+    def review_nodes(self, p, nodes: list, marks: dict) -> None:
+        if not isinstance(marks.get("ins"), dict) and not isinstance(marks.get("del"), dict):
+            return
+        for node in nodes:
+            p._p.remove(node)
+            if isinstance(marks.get("del"), dict):
+                for tag, gone in (("w:t", "w:delText"), ("w:instrText", "w:delInstrText")):
+                    for el in list(node.iter(qn(tag))):
+                        el.tag = qn(gone)
+        for node in nodes:
+            if local(node) == "hyperlink":
+                for child in list(node):
+                    node.append(self.rev_wrap(p, child, marks, False))
+                p._p.append(node)
+            else:
+                self.rev_wrap(p, node, marks, True)
+
+    def emit_run(self, p, run: dict, container) -> None:
+        kind = run.get("type")
+        if kind == "text":
+            self.emit_text(p, run)
+        elif kind == "tab":
+            p.add_run("\t")
+        elif kind == "break":
+            p.add_run().add_break()
+        elif kind == "image":
+            self.emit_image(p, run)
+        elif kind == "math":
+            if run.get("display"):
+                p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), True)))
+            else:
+                p._p.append(parse_xml(omml.to_omml(str(run.get("latex", "")), False)))
+        elif kind == "field":
+            self.emit_field(p, run)
+        elif kind == "mergefield":
+            name = str(run.get("name") or "")
+            arg = f'"{name}"' if " " in name else name
+            self.field_runs(p, f"MERGEFIELD {arg} \\* MERGEFORMAT", f"«{name}»", run.get("marks"))
+        elif kind == "bookmark":
+            name = str(run.get("name") or "")
+            if docx_rev.BOOKMARK.match(name):
+                self.bookmark_pair(p, name)
+        elif kind == "sequence":
+            self.emit_sequence(p, run)
+        elif kind == "crossRef":
+            self.emit_crossref(p, run)
+        elif kind == "control":
+            self.emit_control(p, run)
+        elif kind == "chip":
+            self.emit_chip(p, run)
+        elif kind == "shape":
+            text = str(run.get("text") or common.plain([r for blk in (run.get("content") or []) for r in (blk.get("content") or [])]))
+            if text:
+                p.add_run(text)
+        elif kind in ("footnote", "endnote", "noteRef", "footnoteRef"):
+            self.notes.reference(p, run)
 
     def emit_text(self, p, run: dict) -> None:
         marks = run.get("marks") or {}
@@ -1088,13 +1188,18 @@ class DocxWriter:
             rpr.insert(0, rs)
             content.append(r._r)
         else:
-            parts = run.get("content") if kind == "richtext" and run.get("content") else [common.text_run(text)]
+            tracked = any((c.get("marks") or {}).get(k) for c in run.get("content") or [] for k in ("ins", "del"))
+            parts = run.get("content") if (kind == "richtext" or tracked) and run.get("content") else [common.text_run(text)]
             for part in parts:
                 if part.get("type") != "text" or not part.get("text"):
                     continue
+                marks = part.get("marks") or {}
                 r = p.add_run(str(part["text"]))
-                self.mark_run(r, part.get("marks") or {})
-                content.append(r._r)
+                self.mark_run(r, marks)
+                if isinstance(marks.get("del"), dict):
+                    for t in r._r.findall(qn("w:t")):
+                        t.tag = qn("w:delText")
+                content.append(self.rev_wrap(p, r._r, marks, False))
         p._p.append(sdt)
 
     def emit_field(self, p, run: dict) -> None:
@@ -1287,6 +1392,9 @@ class DocxWriter:
                 put(trpr, "w:trHeight", TRPR_ORDER, val=twips(row["height"]), hRule="atLeast")
             if b.get("repeatHeader") and r < self.header_rows(rows):
                 put(trpr, "w:tblHeader", TRPR_ORDER)
+            for key, tag in (("rvIns", "w:ins"), ("rvDel", "w:del")):
+                if isinstance(row.get(key), dict):
+                    ins(trpr, self.rev_el(tag, row[key]), TRPR_ORDER)
         if len(t.tr_lst[0].tc_lst) == 0:
             return
 

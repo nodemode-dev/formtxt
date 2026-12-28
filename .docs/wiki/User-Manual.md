@@ -40,7 +40,7 @@ This manual is for the person writing with FormTxt. It names every menu, ribbon 
 4. File > Export to PDF, or File > Download As > Word Document (.docx).
 
 **Review someone's draft**
-1. File > Open or import file and choose their `.docx`.
+1. File > Open or import file and choose their `.docx` or `.odt`.
 2. Tools > Track Changes > Suggesting, then edit; every change is tracked.
 3. Select text and Insert > Add comment (Ctrl Alt M).
 4. Send it back with File > Download As > Word Document (.docx); comments and tracked changes are kept.

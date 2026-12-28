@@ -11,6 +11,7 @@ LIST_STYLE = {"decimal": "decimal", "decimal-leading-zero": "decimal-leading-zer
               "lower-roman": "lower-roman", "upper-roman": "upper-roman"}
 OL_TYPE = {"decimal": "1", "lower-alpha": "a", "upper-alpha": "A", "lower-roman": "i", "upper-roman": "I"}
 BORDER = {"solid": "solid", "dashed": "dashed", "dotted": "dotted", "double": "double", "none": "none"}
+RUNS_CODE = re.compile(r"(javascript|vbscript|data):", re.I)
 
 
 def esc(text: str) -> str:
@@ -66,7 +67,6 @@ class Html:
         self.media = media
         self.styles = doc.get("styles") or {}
         self.image_src = image_src or self.data_uri
-        self.counter = common.ListCounter()
         self.fn: list[tuple[str, list]] = []
         self.notes = doc.get("notes") or {}
         self.collect = False
@@ -151,7 +151,7 @@ class Html:
             out = f"<i>{out}</i>"
         if m.get("bold"):
             out = f"<b>{out}</b>"
-        if m.get("link"):
+        if m.get("link") and not RUNS_CODE.match(re.sub(r"[\x00-\x20]+", "", str(m["link"]))):
             out = f'<a href={quoteattr(str(m["link"]))}>{out}</a>'
         return out
 
@@ -174,7 +174,7 @@ class Html:
     def para_tag(self, b: dict) -> tuple[str, str]:
         style = b.get("style") or "Normal"
         run, para = common.resolved(self.styles, style)
-        props = dict(b.get("props") or {})
+        props = common.on_page(dict(b.get("props") or {}), para)
         para = {**para, **props}
         tag = "p"
         if style.startswith("Heading") and style[7:].isdigit():
@@ -185,6 +185,8 @@ class Html:
         attrs = f' style="{css}"' if css else ""
         if style != "Normal":
             attrs += f" data-style={quoteattr(style)}"
+        if common.is_rtl(props):
+            attrs += ' dir="rtl"'
         return tag, attrs
 
     def blocks(self, blocks: list[dict], section: str = "") -> str:
@@ -195,13 +197,12 @@ class Html:
             while len(stack) > depth:
                 out.append(f"</li></{stack.pop()}>")
 
-        for b in blocks:
+        for b in common.renumbered(blocks):
             kind = b.get("type")
             if kind == "paragraph" and b.get("list"):
                 self.item(b, out, stack, close_to)
                 continue
             close_to(0)
-            self.counter.reset()
             out.append(self.block(b, section))
         close_to(0)
         return "".join(out)
@@ -236,13 +237,19 @@ class Html:
         inner = self.inline(b.get("content") or [])
         mark = ""
         extra = ""
+        rtl = common.is_rtl(b.get("props"))
+        if rtl:
+            attrs = attrs.replace(' style="', ' style="list-style-position:inside;', 1)
         if kind == "check":
             checked = bool(lst.get("checked"))
             mark = (chr(0x2611) if checked else chr(0x2610)) + " "
             extra = f' data-check="{"1" if checked else "0"}" style="list-style:none"'
-            attrs = ""
+            attrs = ' dir="rtl"' if rtl else ""
         if kind == "number" and lst.get("start") not in (None, 1):
             extra += f' value="{lst["start"]}"'
+        if lst.get("label"):
+            shown = "list-style-type:" + esc(common.css_label(lst["label"]))
+            attrs = attrs.replace(' style="', f' style="{shown};', 1) if ' style="' in attrs else f'{attrs} style="{shown}"'
         out.append(f"<li{extra}{attrs}>{mark}{inner}")
 
     def block(self, b: dict, section: str) -> str:

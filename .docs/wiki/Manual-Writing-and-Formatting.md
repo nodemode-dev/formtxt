@@ -37,15 +37,15 @@ Undo (Ctrl Z), Redo (Ctrl Y or Ctrl Shift Z), Find and replace (Ctrl F, Ctrl H),
 
 ## Lists
 
-Ctrl Shift 8 starts a bulleted list, Ctrl Shift 7 a numbered one, Ctrl Shift 9 a checklist. Tab and Shift Tab move an item down or up a level. At the start of a line, typing a dash or asterisk and a space starts a bulleted list, "1." and a space a numbered list, square brackets and a space a checklist; one to six hash signs and a space make a heading, a greater-than sign and a space a Quote, and three backticks a code block.
+Ctrl Shift 8 starts a bulleted list, Ctrl Shift 7 a numbered one, Ctrl Shift 9 a checklist. Tab and Shift Tab move an item down or up a level. At the start of a line, typing a dash or asterisk and a space starts a bulleted list, "1." and a space a numbered list, square brackets and a space a checklist; one to six hash signs and a space make a heading, a greater-than sign and a space a Quote, and three backticks a code block. A list pasted from a web page, Google Docs or Word stays a list, with its levels, checkboxes and number styles.
 
 ## Styles
 
-Headings are paragraphs with the Heading 1 to Heading 9 styles (Ctrl Alt 1 to 6 apply the first six; Ctrl Alt 0 goes back to Normal). Pressing Enter after a heading continues with that style's next style. Edit a style from the Styles gallery to change every paragraph that uses it. Headings feed the table of contents, the outline and Link to heading.
+Headings are paragraphs with the Heading 1 to Heading 9 styles (Ctrl Alt 1 to 6 apply the first six; Ctrl Alt 0 goes back to Normal). Pressing Enter after a heading continues with that style's next style. Edit a style from the Styles gallery to change every paragraph that uses it; Undo (Ctrl Z) takes back an edited style or a style set. Headings feed the table of contents, the outline and Link to heading.
 
 ## Find and replace
 
-Ctrl F opens Find, Ctrl H opens it with Replace. Matches are highlighted on the page.
+Ctrl F opens Find, Ctrl H opens it with Replace. Matches are highlighted on the page, up to 5000 at a time (the count then says 5000+). Replace changes the highlighted match and goes on to the next one; after the last it says No more, and Next starts again at the top. All changes every match, however many there are. With Regular expression on, `$&` in the replacement stands for the match and `$1`, `$2` and `$<name>` for its groups.
 
 ## Draw
 

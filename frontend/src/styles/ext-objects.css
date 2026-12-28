@@ -52,8 +52,8 @@
 .ft-pm p.ft-multi[data-multi="article"][data-list="number"][data-level="7"]::before { content: counter(l7, lower-roman) "."; }
 .ft-pm p.ft-multi[data-multi="article"][data-list="number"][data-level="8"]::before { content: counter(l8, decimal) "."; }
 
-.ft-pm-root[data-heading-num="on"] p[data-style="Heading1"]:not([data-list]) { counter-increment: ft-h1; counter-reset: ft-h2 ft-h3; }
-.ft-pm-root[data-heading-num="on"] p[data-style="Heading2"]:not([data-list]) { counter-increment: ft-h2; counter-reset: ft-h3; }
+.ft-pm-root[data-heading-num="on"] p[data-style="Heading1"]:not([data-list]) { counter-increment: ft-h1; counter-reset: ft-h2 ft-h3 l0 l1 l2 l3 l4 l5 l6 l7 l8; }
+.ft-pm-root[data-heading-num="on"] p[data-style="Heading2"]:not([data-list]) { counter-increment: ft-h2; counter-reset: ft-h3 l0 l1 l2 l3 l4 l5 l6 l7 l8; }
 .ft-pm-root[data-heading-num="on"] p[data-style="Heading3"]:not([data-list]) { counter-increment: ft-h3; }
 .ft-pm-root[data-heading-num="on"] p[data-style="Heading1"]:not([data-list])::before { content: counter(ft-h1); margin-right: 0.6em; }
 .ft-pm-root[data-heading-num="on"] p[data-style="Heading2"]:not([data-list])::before { content: counter(ft-h1) "." counter(ft-h2); margin-right: 0.6em; }

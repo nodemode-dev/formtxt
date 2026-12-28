@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.43.0 · 2026-12-25
+
+A release about keeping your work: in two windows, after a slip, and in the files FormTxt opens and saves.
+
+- Two windows with the same document no longer overwrite each other. Changes are merged, and FormTxt asks only when the same text changed in both. Before, the last window to save won.
+- Delete tab asks first, and Undo brings the tab and its text back. Undo also takes back a changed style, a style set, a page setup and an inserted section.
+- Closing the window right after typing keeps your last words in long documents too.
+- Suggestions on pictures, equations, form fields and table rows stay after a save and can be accepted or rejected. The `.ftxt` format has new keys for them (`docs/FORMAT.md`).
+- OpenDocument files (`.odt`) keep tracked changes and comments, with replies and resolved threads, both when you open and when you save one. When the chosen format cannot hold all of a review, Download As says what will be missing and asks first.
+- Word files: charts, text boxes and tables in headers are read, the fields of a form open as fields you can fill in, the page colour is kept, and FormTxt lists what it could not keep.
+- Exported PDFs have the table of contents, index, bibliography, signature lines and notes, with footnotes at the foot of their page. Lines are as far apart as in the window, so pages break in the same places; a PDF can have more pages than before. A heading before a paragraph longer than a page no longer stops the export.
+- Numbered lists go on across page breaks and past bullets, on screen and in every file. Multilevel numbers and numbered headings are in exported files too; Markdown has plain numbers.
+- Filled-in form fields and merge fields are in every exported file.
+- Hebrew and Arabic paragraphs keep their direction when you open and save Word, OpenDocument, RTF and web files.
+- Typing keeps up in long documents.
+- Replace goes on to the next match, regular expressions replace what they found, and All replaces every match, also past 5000.
+- A list pasted from a web page, Google Docs or Word stays a list with its levels. Ctrl+Enter in a table no longer cuts the table in two.
+- A picture that would make a document too large to open is refused with the reason, and a file FormTxt cannot read stays on the Home page with the reason.
+- A footnote of several paragraphs keeps the space between its words. Links in a document, in exported web pages and in EPUB files lead only to addresses.
+
 ## 0.42.1 · 2026-12-23
 
 A small fix release.

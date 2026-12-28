@@ -3,7 +3,9 @@ import { registerDemoCommands } from './demos';
 import type { DocSummary, FtxtDocument } from './engine/model';
 import { commands } from './engine/registry';
 import { api, type TemplateSummary } from './io/api';
-import { keyHeaders, loadWindowKey } from './io/window-key';
+import { askOnCloseAgain, onWindowClose } from './io/close-wait';
+import { SaveClash, bindSaver, clashing, noteOpened, saveDocument } from './io/saver';
+import { loadWindowKey } from './io/window-key';
 import { delayedIndicator, mountOnce, q, revealApp, setHidden } from './ui/dom';
 import { Home } from './ui/home';
 import { icon } from './ui/icons';
@@ -15,6 +17,7 @@ import { registerEditorCommands } from './editor/register';
 import { registerExtensions } from './editor/ext/index';
 import { registerWordCommands } from './editor/word-commands';
 import { unlockDocument } from './editor/ext/versions';
+import { dropUnloadCopy, forgetRecovery, keepUnloadCopy } from './editor/ext/versions/props';
 import { connectBridge } from './automation/bridge';
 import { noteEdit, takeEditor } from './automation/actor';
 import { CommandPalette } from './ui/palette';
@@ -27,6 +30,8 @@ import { cmdStateChanged, setCmdState } from './ui/shell/cmd';
 import { Shortcuts } from './ui/shortcuts';
 import { toast } from './ui/toast';
 import { desktopEntryNotice } from './ui/desktop-entry';
+import { askClash } from './ui/save-clash';
+import { showLeftOut } from './ui/left-out';
 
 type Theme = 'dark' | 'light';
 
@@ -77,24 +82,46 @@ export async function startApp(): Promise<void> {
   let saving: Promise<void> = Promise.resolve();
   let pending: FtxtDocument | null = null;
   let inFlight = 0;
+  let failed = false;
   const flush = (keep = false): Promise<void> => {
     window.clearTimeout(saveTimer);
     const doc = pending;
     pending = null;
     if (!doc) return saving;
     const by = takeEditor();
-    const path = `/documents/${encodeURIComponent(doc.id)}${by ? `?by=${by}` : ''}`;
-    const body = keep ? JSON.stringify(doc) : '';
-    const put = (): Promise<DocSummary> => (body && new Blob([body]).size < 60000
-      ? fetch(`/api${path}`, { method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json', ...keyHeaders() }, body }).then(async (r) => { if (!r.ok) throw new Error(r.statusText); return (await r.json()) as DocSummary; })
-      : api.put<DocSummary>(path, doc));
     inFlight++;
-    saving = saving.then(put).then((s) => {
-      doc.meta.modified = s.modified;
+    saving = saveDocument(doc, by, keep).then((s) => {
+      if (editor.doc?.id === s.id) { editor.doc.meta.modified = s.modified; failed = false; }
+      dropUnloadCopy(s.id);
+      askOnCloseAgain();
       if (!pending) { shell?.status.setSaved('saved'); shell?.titlebar.setDocument(s.title, false); }
       home.upsert({ id: s.id, title: s.title, modified: s.modified, created: s.created, words: s.words, bytes: s.bytes });
-    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
+    }).catch((e: Error) => { shell?.status.setSaved('unsaved'); if (e instanceof SaveClash) return; if (doc.id === openId) failed = true; toast(`Could not save: ${e.message}`, 'error'); }).finally(() => { inFlight--; });
     return saving;
+  };
+  let settling: Promise<void> | null = null;
+  const settle = async (): Promise<void> => {
+    const id = openId;
+    const keep = await askClash(editor.doc?.title ?? '');
+    const doc = editor.current();
+    if (!doc || doc.id !== id) return;
+    let next = id;
+    if (keep) {
+      const made = await api.post<DocSummary>(`/documents/${encodeURIComponent(id)}/copy`, { doc, title: `${doc.title} (copy)` });
+      home.upsert(made);
+      next = made.id;
+    }
+    pending = null;
+    await forgetRecovery(id);
+    await enter(next);
+    if (keep) toast(`Your version is open as a new document, "${doc.title} (copy)". The saved document keeps the text of the other window.`);
+  };
+  const settled = (): Promise<void> => (settling ??= settle().catch((e: Error) => { toast(`Could not keep your version: ${e.message}`, 'error'); }).finally(() => { settling = null; }));
+  const leave = async (): Promise<void> => {
+    if (failed) pending ??= editor.current();
+    await flush();
+    if (clashing(openId)) await settled();
+    if (clashing(openId)) throw new Error('the changes made in this window are not kept yet.');
   };
   const editor = new DocEditor(main, {
     changed: (doc) => {
@@ -106,6 +133,11 @@ export async function startApp(): Promise<void> {
       saveTimer = window.setTimeout(() => void flush(), 700);
     },
     status: () => { shell?.syncDocument(); },
+  });
+  bindSaver({
+    current: () => editor.current(),
+    adopt: (doc) => editor.adoptSaved(doc),
+    clash: () => { void settled(); },
   });
   registerEditorCommands(commands, editor);
   registerExtensions(commands, editor);
@@ -124,25 +156,36 @@ export async function startApp(): Promise<void> {
   void shortcuts.load();
   connectBridge(commands);
   window.addEventListener('beforeunload', (e) => {
-    if (!pending && !inFlight) return;
+    if (!pending && !inFlight && !failed && !clashing(openId)) return;
+    if (failed) pending ??= editor.current();
+    if (!('__TAURI_INTERNALS__' in window)) keepUnloadCopy(editor);
     void flush(true);
     if ('__TAURI_INTERNALS__' in window) return;
     e.preventDefault();
     e.returnValue = '';
   });
-
-  const openDocument = async (id: string): Promise<FtxtDocument> => {
+  onWindowClose(async () => {
+    if (failed) pending ??= editor.current();
+    failed = false;
     await flush();
+    while (pending && !failed) await flush();
+    if (failed) toast('This document is not saved. Close the window again to leave without saving it.', 'error');
+    return !failed && !clashing(openId);
+  });
+
+  const enter = async (id: string): Promise<FtxtDocument> => {
     const fetchDoc = (): Promise<FtxtDocument> => api.get<FtxtDocument>(`/documents/${encodeURIComponent(id)}`);
     const doc = await fetchDoc().catch(async (e: Error & { status?: number }) => {
       if (e.status !== 423) throw e;
       await unlockDocument(id);
       return fetchDoc();
     });
+    noteOpened(doc);
     await editor.load(doc);
     setHidden(empty, true);
     editor.show(true);
     openId = doc.id;
+    failed = false;
     shell?.titlebar.setDocument(doc.title, false);
     shell?.status.setSaved('saved');
     shell?.syncDocument();
@@ -150,6 +193,10 @@ export async function startApp(): Promise<void> {
     const words = doc.tabs.flatMap((t) => t.body).flatMap((b) => b.content ?? []).reduce((n, r) => n + (typeof r.text === 'string' ? r.text.split(/\s+/).filter(Boolean).length : 0), 0);
     home.upsert({ id: doc.id, title: doc.title, modified: doc.meta.modified, created: doc.meta.created, words, bytes: 0 });
     return doc;
+  };
+  const openDocument = async (id: string): Promise<FtxtDocument> => {
+    await leave();
+    return enter(id);
   };
   const createDocument = async (template: string, title?: string): Promise<FtxtDocument> => {
     const doc = await api.post<FtxtDocument>('/documents', { title: title ?? '', template });
@@ -161,6 +208,7 @@ export async function startApp(): Promise<void> {
       for (const err of out.errors) toast(err, 'error');
       if (out.documents.length === 1) await openDocument(out.documents[0].id);
       else if (out.documents.length > 1) toast(`Added ${out.documents.length} documents to your library.`);
+      showLeftOut(out.documents);
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -180,7 +228,7 @@ export async function startApp(): Promise<void> {
   registerDemoCommands(commands, openDocument);
   startAndroid((paths) => {
     for (const path of paths) {
-      void importInbox<{ documents: DocSummary[] }>(path).then((out) => (out.documents[0] ? openDocument(out.documents[0].id) : undefined))
+      void importInbox<{ documents: DocSummary[] }>(path).then(async (out) => { if (out.documents[0]) await openDocument(out.documents[0].id); showLeftOut(out.documents); })
         .catch((e: Error) => toast(e.message, 'error'));
     }
   });
@@ -194,8 +242,9 @@ export async function startApp(): Promise<void> {
     description: 'Close the open document (it is already saved) and return to Home.',
     keys: ['Ctrl+W'],
     run: async () => {
-      await flush();
+      await leave();
       openId = '';
+      failed = false;
       editor.show(false);
       setHidden(empty, false);
       shell?.titlebar.setDocument(null, false);

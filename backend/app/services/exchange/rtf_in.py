@@ -22,7 +22,7 @@ CHARS = {"emdash": "\u2014", "endash": "\u2013", "lquote": "\u2018", "rquote": "
 HF_KEYS = {"header": ("headers", "default"), "footer": ("footers", "default"), "headerf": ("headers", "first"), "footerf": ("footers", "first"),
            "headerl": ("headers", "even"), "footerl": ("footers", "even"), "headerr": ("headers", "default"), "footerr": ("footers", "default")}
 GLYPHS = ("\u2610", "\u2611", "\u2612")
-PARA_KEYS = {"li": "li", "ri": "ri", "fi": "fi", "sb": "sb", "sa": "sa", "sl": "sl", "slmult": "slmult", "ls": "ls", "ilvl": "ilvl", "s": "s",
+PARA_KEYS = {"li": "li", "ri": "ri", "lin": "lin", "rin": "rin", "fi": "fi", "sb": "sb", "sa": "sa", "sl": "sl", "slmult": "slmult", "ls": "ls", "ilvl": "ilvl", "s": "s",
              "outlinelevel": "ol", "pagebb": "pagebb", "keepn": "keepn", "keep": "keep", "cbpat": "shade", "nowidctlpar": "nowidow"}
 UL_KINDS = {"ul": True, "ulw": True, "ulth": True, "uldb": "double", "uld": "dotted", "uldash": "dash", "uldashd": "dash", "ulwave": "wavy", "ulhwave": "wavy"}
 
@@ -56,7 +56,7 @@ class Reader:
         self.lists: dict[int, dict] = {}
         self.overrides: dict[int, int] = {}
         self.ov_list: int | None = None
-        self.seen: set[tuple[int, int]] = set()
+        self.list_counts: dict[int, dict[int, int]] = {}
         self.sections = [self.doc["sections"][0]]
         self.cur_sect = self.sections[0]
         self.blocks: list[dict] = []
@@ -102,6 +102,7 @@ class Reader:
         self.doc["sections"] = self.sections
         self.normalise()
         self.doc["tabs"][0]["body"] = self.blocks or self.doc["tabs"][0]["body"]
+        common.settle_starts(self.blocks)
         return self.doc, self.b.media
 
     def marks(self, frame: Frame) -> dict:
@@ -329,6 +330,8 @@ class Reader:
         if dest == "footnote":
             if w == "ftnalt":
                 self.note_end = True
+            elif w in ("par", "line", "tab"):
+                self.note_text = self.note_text.rstrip() + " "
             elif w in ("pict", "fldinst") or w in SKIP_DEST:
                 frame.dest = "skip"
             return
@@ -577,6 +580,8 @@ class Reader:
             self.legacy_bullet = self.legacy_num = False
         elif w in ("qc", "qr", "qj", "ql"):
             self.para["align"] = {"qc": "center", "qr": "right", "qj": "justify", "ql": "left"}[w]
+        elif w in ("rtlpar", "ltrpar"):
+            self.para["rtl"] = w == "rtlpar"
         elif w in PARA_KEYS:
             self.para[PARA_KEYS[w]] = True if p is None else p
         elif w in ("brdrt", "brdrb", "brdrl", "brdrr", "box") and not self.cur_cell_def.get("_side"):
@@ -692,6 +697,10 @@ class Reader:
         out: dict = {}
         if "align" in para:
             out["align"] = para["align"]
+        if para.get("rtl") and not style:
+            out["dir"] = "rtl"
+            start, end = para.get("lin", para.get("ri")), para.get("rin", para.get("li"))
+            para = {**para, **({"li": start} if start is not None else {}), **({"ri": end} if end is not None else {})}
         if "li" in para:
             out["indentLeft" if style else "indent"] = round(para["li"] / 20, 2)
         if "ri" in para:
@@ -751,6 +760,8 @@ class Reader:
         if lst is not None:
             props.pop("indent", None)
             props.pop("indentFirst", None)
+            if lst.get("multilevel"):
+                props["multilevel"] = lst.pop("multilevel")
         if lst is None and runs and runs[0].get("type") == "text" and runs[0]["text"][:1] in GLYPHS:
             glyph = runs[0]["text"][0]
             rest = runs[0]["text"][1:].lstrip()
@@ -795,11 +806,14 @@ class Reader:
                 out["prefix"] = pre
             if suf != ".":
                 out["suffix"] = suf
-        key = (para["ls"], level)
-        if key not in self.seen:
-            self.seen.add(key)
-            if lv["start"] != 1:
-                out["start"] = lv["start"]
+        scheme = common.multilevel_of([(NFC_FORMAT.get(x["nfc"], ""), "".join(f"%{ord(ch) + 1}" if ord(ch) < 9 else ch for ch in x["text"][1:]).rstrip(";")) for x in levels])
+        if scheme:
+            out = {"level": level, "kind": "number", "multilevel": scheme}
+        counts = self.list_counts.setdefault(self.overrides[para["ls"]], {})
+        counts[level] = counts[level] + 1 if level in counts else lv["start"]
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
+        out["start"] = counts[level]
         return out
 
     def begin_row(self) -> None:
@@ -961,7 +975,7 @@ class Reader:
             if props:
                 for k, sk in (("align", "align"), ("indent", "indentLeft"), ("indentRight", "indentRight"), ("spaceBefore", "spaceBefore"), ("spaceAfter", "spaceAfter"),
                               ("lineSpacing", "lineSpacing"), ("keepNext", "keepWithNext")):
-                    if k in props and para.get(sk) == props[k]:
+                    if k in props and para.get(sk) == props[k] and not (k == "align" and common.is_rtl(props)):
                         del props[k]
                 if not props:
                     b.pop("props", None)

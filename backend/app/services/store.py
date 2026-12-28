@@ -9,7 +9,7 @@ from app.core.ids import is_id, new_id
 from app.services import model, versions, versions_vault as package
 
 EXT = ".ftxt"
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 class NotFound(LookupError):
@@ -18,6 +18,30 @@ class NotFound(LookupError):
 
 class Conflict(Exception):
     pass
+
+
+class Stale(Exception):
+    def __init__(self, doc_id: str, writers: list[dict] | None) -> None:
+        super().__init__(doc_id)
+        self.writers = writers
+
+
+WRITERS_KEPT = 200
+_writers: dict[str, list[tuple[float, str]]] = {}
+
+
+def _writers_since(doc_id: str, base: float) -> list[dict] | None:
+    rows = _writers.get(doc_id) or []
+    at = next((i for i, row in enumerate(rows) if row[0] == base), None)
+    return None if at is None else [{"window": window, "at": when} for when, window in rows[at + 1:]]
+
+
+def _note_writer(doc_id: str, was: float | None, now: float, window: str) -> None:
+    rows = _writers.setdefault(doc_id, [])
+    if was is not None and (not rows or rows[-1][0] != was):
+        rows[:] = [(was, "")]
+    rows.append((now, window))
+    del rows[:-WRITERS_KEPT]
 
 
 def _path(doc_id: str, folder: Path | None = None) -> Path:
@@ -46,31 +70,59 @@ def load(doc_id: str) -> tuple[dict, dict[str, bytes]]:
     return package.unpack(path.read_bytes())
 
 
-def save(doc: dict, media: dict[str, bytes] | None = None) -> dict:
+def raw(doc_id: str) -> bytes:
+    path = _path(doc_id)
+    if not path.is_file():
+        raise NotFound(doc_id)
+    return path.read_bytes()
+
+
+def save(doc: dict, media: dict[str, bytes] | None = None, base: float = 0.0, window: str = "") -> dict:
     model.validate(doc)
     path = _path(doc["id"])
     with _lock:
         if not path.is_file() and _path(doc["id"], config.trash_dir()).is_file():
             raise Conflict(doc["id"])
-        kept = media
-        if kept is None and path.is_file():
-            kept = package.unpack(path.read_bytes())[1]
+        kept, was = media, None
+        if path.is_file() and (kept is None or base):
+            stored, held = package.unpack(path.read_bytes())
+            was = (stored.get("meta") or {}).get("modified", 0)
+            if base and was != base:
+                raise Stale(doc["id"], _writers_since(doc["id"], base))
+            kept = held if kept is None else kept
         doc.setdefault("meta", {})["modified"] = time.time()
-        data = package.pack(doc, kept)
+        try:
+            data = package.pack(doc, kept)
+        except package.TooLarge:
+            data = package.pack(*package.prune(doc, kept))
         _write(path, data)
+        _note_writer(doc["id"], was, doc["meta"]["modified"], window)
     versions.after_save(doc, data)
     return model.summary(doc, len(data))
+
+
+def _unreadable_row(path: Path, data: bytes, exc: Exception) -> dict | None:
+    try:
+        at = path.stat()
+    except OSError:
+        return None
+    if not is_id(path.stem, "d_"):
+        return None
+    reason = str(exc) if isinstance(exc, model.InvalidDocument) else "the file is damaged or could not be read"
+    return {"id": path.stem, "title": package.title_in(data) or path.name, "modified": at.st_mtime, "created": at.st_mtime, "words": 0, "bytes": at.st_size,
+            "page": {"size": "letter", "width": 612.0, "height": 792.0, "orientation": "portrait"}, "unreadable": True, "reason": reason}
 
 
 def listing(folder: Path | None = None) -> list[dict]:
     out = []
     for path in (folder or config.documents_dir()).glob(f"d_*{EXT}"):
+        data = b""
         try:
             data = path.read_bytes()
             doc, _ = package.unpack(data)
             out.append(package.flag(model.summary(doc, len(data)), data))
-        except (OSError, ValueError) as exc:
-            row = package.locked_row(exc)
+        except Exception as exc:
+            row = package.locked_row(exc) or _unreadable_row(path, data, exc)
             if row:
                 out.append(row)
     return sorted(out, key=lambda s: s["modified"], reverse=True)

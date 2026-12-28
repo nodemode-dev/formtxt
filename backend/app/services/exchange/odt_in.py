@@ -6,7 +6,7 @@ from lxml import etree
 
 from app.core.ids import new_id
 from app.services import model
-from app.services.exchange import common
+from app.services.exchange import common, odt_review
 from app.services.exchange.common import Builder
 
 NS = {
@@ -58,6 +58,7 @@ class Reader:
         self.auto: dict[str, etree._Element] = {}
         self.list_styles: dict[str, etree._Element] = {}
         self.masters: dict[str, etree._Element] = {}
+        self.default_para: dict = {}
         self.layouts: dict[str, etree._Element] = {}
         self.fonts: dict[str, str] = {}
         self.style_ids: dict[str, str] = {}
@@ -65,7 +66,7 @@ class Reader:
         self.cur_master = ""
         self.cur_section = self.doc["sections"][0]
         self.counts: dict[str, dict[int, int]] = {}
-        self.seen_lists: set = set()
+        self.list_counts: dict[int, int] = {}
 
     def xml(self, path: str):
         return etree.fromstring(self.z.read(path), etree.XMLParser(resolve_entities=False, no_network=True)) if path in self.z.namelist() else None
@@ -75,6 +76,7 @@ class Reader:
         content = self.xml("content.xml")
         meta = self.xml("meta.xml")
         if styles is not None:
+            odt_review.without_review(styles)
             self.collect(styles)
         self.collect(content)
         self.read_meta(meta)
@@ -85,8 +87,11 @@ class Reader:
         self.doc["sections"] = [self.cur_section]
         self.sections[first] = self.cur_section
         body = content.find(".//" + q("office", "text"))
+        self.review = odt_review.ReviewIn(self, content)
         blocks = self.blocks(list(body)) if body is not None else []
+        self.review.finish(blocks)
         self.doc["tabs"][0]["body"] = blocks or self.doc["tabs"][0]["body"]
+        common.settle_starts(blocks)
         self.strip_defaults()
         return self.doc, self.b.media
 
@@ -103,6 +108,10 @@ class Reader:
                 self.auto[name] = el
         for el in root.iter(q("text", "list-style")):
             self.list_styles[el.get(q("style", "name"))] = el
+        for el in root.iter(q("text", "outline-style")):
+            levels = [self.level_text(node) for node in el][:3]
+            if [text.rstrip(".") for fmt, text in levels if fmt == "decimal"] == ["%1", "%1.%2", "%1.%2.%3"]:
+                self.doc["settings"]["headingNumbers"] = True
         for el in root.iter(q("style", "master-page")):
             self.masters[el.get(q("style", "name"))] = el
         for el in root.iter(q("style", "page-layout")):
@@ -278,6 +287,7 @@ class Reader:
         if default is not None:
             for ds in default.iter(q("style", "default-style")):
                 if ds.get(q("style", "family")) == "paragraph":
+                    self.default_para = self.props(ds, "paragraph")
                     tab = length(self.props(ds, "paragraph").get(q("style", "tab-stop-distance")))
                     if tab:
                         self.doc["settings"]["defaultTab"] = round(tab, 2)
@@ -382,6 +392,8 @@ class Reader:
                 out.extend(self.blocks(list(el)))
             elif tag == q("text", "index-title"):
                 out.extend(self.blocks(list(el)))
+            elif tag in odt_review.ANCHORS:
+                self.review.between(el, out)
         return out
 
     def style_info(self, name: str | None) -> tuple[str, dict, dict, str | None, str | None]:
@@ -402,7 +414,16 @@ class Reader:
             if self.props(st, "paragraph").get(q("style", "page-number")) is not None:
                 direct_para.setdefault("_pgnum", attrs.get(q("style", "page-number")))
         fid = self.style_ids.get(named_name or "", "Normal")
+        if self.reads_rtl(name):
+            direct_para["dir"] = "rtl"
         return fid, direct_para, direct_text, brk, master
+
+    def reads_rtl(self, name: str | None) -> bool:
+        for props in [*(self.props(st, "paragraph") for st in self.chain(name)), self.default_para]:
+            mode = props.get(q("style", "writing-mode"))
+            if mode and mode != "page":
+                return mode.startswith("rl")
+        return False
 
     def apply_master(self, master: str | None) -> list[dict]:
         if not master or master == self.cur_master or master not in self.masters:
@@ -416,6 +437,8 @@ class Reader:
     def paragraph(self, el, lst: dict | None) -> list[dict]:
         name = el.get(q("text", "style-name"))
         fid, props, base_marks, brk, master = self.style_info(name)
+        if self.review.gone:
+            brk = master = None
         out: list[dict] = []
         if master:
             out.extend(self.apply_master(master))
@@ -427,22 +450,25 @@ class Reader:
         if el.tag == q("text", "h") and not (fid.startswith("Heading") or fid in ("Title", "Subtitle")):
             lvl = int(el.get(q("text", "outline-level"), "1") or 1)
             fid = f"Heading{min(max(lvl, 1), 9)}"
-        runs: list[dict] = []
+        runs: list[dict] = self.review.runs()
         self.inline(el, base_marks, runs)
         runs = common.merge_runs(runs)
         if not any(r.get("type") != "text" or r.get("text") for r in runs) and not lst and master:
             pass
-        if fid == "CodeBlock":
-            text = "".join("\n" if r.get("type") == "break" else r.get("text", "") for r in runs)
+        if fid == "CodeBlock" and not self.review.gone:
+            text = "".join({"break": "\n", "tab": "\t"}.get(r["type"], r.get("text", "")) for r in runs if "del" not in (r.get("marks") or {}))
             out.append({"type": "code", "id": new_id("p_"), "text": text})
+            self.review.carry = None
             return out
         check = None
-        if lst is None and runs and runs[0].get("type") == "text" and runs[0]["text"][:1] in (chr(0x2610), chr(0x2611), chr(0x2612)):
-            glyph = runs[0]["text"][0]
-            rest = runs[0]["text"][1:].lstrip()
-            runs = ([common.text_run(rest, runs[0].get("marks"))] if rest else []) + runs[1:]
-            if runs and runs[0].get("type") == "tab":
-                runs.pop(0)
+        at = next((i for i, r in enumerate(runs) if self.review.gone or (r.get("type") != "_gone" and "del" not in (r.get("marks") or {}))), 0)
+        sign = runs[at] if runs else {}
+        if lst is None and sign.get("type") == "text" and sign["text"][:1] in (chr(0x2610), chr(0x2611), chr(0x2612)):
+            glyph = sign["text"][0]
+            rest = sign["text"][1:].lstrip()
+            runs[at:at + 1] = [common.text_run(rest, sign.get("marks"))] if rest else []
+            if runs[at:] and runs[at].get("type") == "tab":
+                runs.pop(at)
             level = max(0, int(((props.get("indent") or 36) - 36) // 18))
             check = {"kind": "check", "level": min(level, 8), "checked": glyph != chr(0x2610)}
             props.pop("indent", None)
@@ -450,7 +476,9 @@ class Reader:
         if lst is not None:
             props.pop("indent", None)
             props.pop("indentFirst", None)
-        out.append(common.para(fid, runs, self.cur_section["id"], props or None, lst or check))
+            if lst.get("multilevel"):
+                props["multilevel"] = lst.pop("multilevel")
+        out.extend(self.review.paragraphs(common.para(fid, runs, self.cur_section["id"], props or None, lst or check)))
         return out
 
     def inline(self, el, marks: dict, out: list[dict]) -> None:
@@ -471,6 +499,7 @@ class Reader:
             elif t == q("text", "line-break"):
                 out.append({"type": "break"})
             elif t == q("draw", "frame"):
+                self.review.inside(c, out)
                 run = self.frame(c)
                 if run:
                     out.append(run)
@@ -479,9 +508,12 @@ class Reader:
             elif t in (q("text", "bookmark"), q("text", "bookmark-start"), q("text", "bookmark-end"), q("text", "soft-page-break")):
                 pass
             elif t == q("text", "note"):
+                self.review.inside(c, out)
                 out.extend(self.note(c))
             elif t in (q("text", "ruby"), q("text", "meta"), q("text", "user-field-get")):
                 self.inline(c, marks, out)
+            elif t in odt_review.ANCHORS:
+                self.review.anchor(c, out)
             if c.tail:
                 out.append(common.text_run(c.tail, dict(marks) or None))
 
@@ -525,6 +557,8 @@ class Reader:
         style_name = lst_el.get(q("text", "style-name")) or inherited_style
         ls = self.list_styles.get(style_name or "")
         out: list[dict] = []
+        if level == 0 and lst_el.get(q("text", "continue-numbering")) != "true" and not lst_el.get(q("text", "continue-list")):
+            self.list_counts = {}
         for item in lst_el:
             if item.tag not in (q("text", "list-item"), q("text", "list-header")):
                 continue
@@ -538,7 +572,14 @@ class Reader:
                     first = False
         return out
 
-    def list_info(self, ls, level: int, item, style_name: str | None) -> dict:
+    @staticmethod
+    def level_text(node) -> tuple[str, str]:
+        level = int(node.get(q("text", "level")) or 1)
+        shown = max(1, min(level, int(node.get(q("text", "display-levels")) or 1)))
+        numbers = ".".join(f"%{n}" for n in range(level - shown + 1, level + 1))
+        return FORMATS.get(node.get(q("style", "num-format")) or "", ""), f"{node.get(q('style', 'num-prefix')) or ''}{numbers}{node.get(q('style', 'num-suffix')) or ''}"
+
+    def list_info(self, ls, level: int, item, style_name: str | None) -> dict | None:
         lv = None
         if ls is not None:
             for node in ls:
@@ -552,26 +593,31 @@ class Reader:
             if ch and ch not in ("•", "●", "◦", "▪", "-", "o") and not (0xE000 <= ord(ch) <= 0xF8FF):
                 out["bullet"] = ch
             return out
+        if lv.get(q("style", "num-format")) == "":
+            return None
         out["kind"] = "number"
-        out["format"] = FORMATS.get(lv.get(q("style", "num-format"), "1"), "decimal")
-        pre, suf = lv.get(q("style", "num-prefix")) or "", lv.get(q("style", "num-suffix"))
-        if pre:
-            out["prefix"] = pre
-        if suf is not None and suf != ".":
-            out["suffix"] = suf
-        key = (style_name, level)
-        start = item.get(q("text", "start-value"))
-        if start and start.isdigit():
-            out["start"] = int(start)
-        elif key not in self.seen_lists:
-            sv = lv.get(q("text", "start-value"))
-            if sv and sv.isdigit() and int(sv) != 1:
-                out["start"] = int(sv)
-        self.seen_lists.add(key)
+        scheme = common.multilevel_of([self.level_text(node) for node in ls])
+        if scheme:
+            out["multilevel"] = scheme
+        else:
+            out["format"] = FORMATS.get(lv.get(q("style", "num-format"), "1"), "decimal")
+            pre, suf = lv.get(q("style", "num-prefix")) or "", lv.get(q("style", "num-suffix"))
+            if pre:
+                out["prefix"] = pre
+            if suf is not None and suf != ".":
+                out["suffix"] = suf
+        start = item.get(q("text", "start-value")) or ""
+        begin = lv.get(q("text", "start-value")) or ""
+        counts = self.list_counts
+        counts[level] = int(start) if start.isdigit() else counts[level] + 1 if level in counts else int(begin) if begin.isdigit() else 1
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
+        out["start"] = counts[level]
         return out
 
     def table(self, tbl) -> list[dict]:
         out: list[dict] = []
+        born = self.review.active()
         tname = tbl.get(q("table", "style-name"))
         tstyle = self.auto.get(tname or "")
         pre: list[dict] = []
@@ -580,7 +626,7 @@ class Reader:
             if tp.get(q("fo", "break-before")) == "page":
                 pre.append({"type": "pageBreak", "id": new_id("p_")})
             master = tstyle.get(q("style", "master-page-name"))
-            if master:
+            if master and not self.review.gone:
                 pre = self.apply_master(master) + pre
         widths: list[float] = []
         for col in tbl.iter(q("table", "table-column")):
@@ -650,9 +696,10 @@ class Reader:
             for c in r:
                 if not header_rows:
                     c.pop("header", None)
-        return pre + [block]
+        return pre + [self.review.rows(block, born)]
 
     def cell(self, tc, header: bool) -> dict:
+        self.review.carry = None
         body = self.blocks(list(tc)) or []
         body = [b for b in body if b["type"] not in ("pageBreak", "sectionBreak", "columnBreak")]
         if not body or body[-1]["type"] != "paragraph":
@@ -704,7 +751,7 @@ class Reader:
             if props:
                 for k, sk in (("align", "align"), ("indent", "indentLeft"), ("indentRight", "indentRight"), ("spaceBefore", "spaceBefore"), ("spaceAfter", "spaceAfter"),
                               ("lineSpacing", "lineSpacing"), ("keepNext", "keepWithNext")):
-                    if k in props and para.get(sk) == props[k]:
+                    if k in props and para.get(sk) == props[k] and not (k == "align" and common.is_rtl(props)):
                         del props[k]
                 if not props:
                     b.pop("props", None)

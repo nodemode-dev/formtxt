@@ -22,6 +22,7 @@ fn system_fonts() -> Vec<String> {
 }
 
 mod browser_menu;
+mod close_wait;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -211,8 +212,10 @@ fn main() {
     let builder = builder.manage(desktop_entry::DesktopEntry::default());
     let app = builder
         .manage(window_state::Memory::default())
+        .manage(close_wait::Close::default())
         .on_window_event(|window, event| {
             window_state::track(window, event);
+            close_wait::track(window, event);
             if window.label() == "main"
                 && matches!(
                     event,
@@ -236,7 +239,8 @@ fn main() {
             ui_scale::ui_scale_set,
             titlebar::titlebar_get,
             titlebar::titlebar_set,
-            window_store::window_store_set
+            window_store::window_store_set,
+            close_wait::close_answer
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

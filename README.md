@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.42.1" src="https://img.shields.io/badge/version-0.42.1-eef0f4?style=flat-square">
+  <img alt="version 0.43.0" src="https://img.shields.io/badge/version-0.43.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript%20%2B%20Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python%20%2B%20FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.42.1" src="https://img.shields.io/badge/status-Live%20--%20v0.42.1-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.43.0" src="https://img.shields.io/badge/status-Live%20--%20v0.43.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
-Version 0.42.1 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the desktop app built with ./build_app, or the Android app built with setup/build_android)
+Version 0.43.0 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the desktop app built with ./build_app, or the Android app built with setup/build_android)
 
 <br>
 
@@ -48,7 +48,7 @@ Version 0.42.1 · Apache-2.0 · macOS, Windows, Linux, Android (browser, the des
 <table>
   <tr>
     <td width="25%" valign="top"><h3>Real pages</h3>Paper size, margins, headers, footers, columns and sections lay out line by line, or switch to a pageless view.</td>
-    <td width="25%" valign="top"><h3>Word compatible</h3>Open and save .docx, .dotx, .odt, .rtf, .html and Markdown, keeping comments and tracked changes.</td>
+    <td width="25%" valign="top"><h3>Word compatible</h3>Open and save .docx, .dotx, .odt, .rtf, .html and Markdown. Word and OpenDocument files keep comments and tracked changes.</td>
     <td width="25%" valign="top"><h3>Local-first</h3>Documents live in a folder on your computer. The engine listens on this machine only, and no account is needed.</td>
     <td width="25%" valign="top"><h3>Agent-ready</h3>Every editor command also runs from a terminal with <code>./formtxt cli</code>, the same commands a person uses.</td>
   </tr>

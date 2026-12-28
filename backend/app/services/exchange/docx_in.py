@@ -11,7 +11,7 @@ from app.core.ids import new_id
 from app.services import model
 import json
 
-from app.services.exchange import common, docx_comments, docx_rev, notes, omml
+from app.services.exchange import common, docx_comments, docx_forms, docx_parts, docx_rev, notes, omml
 from app.services.exchange.common import Builder
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -29,6 +29,13 @@ NUMFMT_IN = {"decimal": "decimal", "decimalZero": "decimal-leading-zero", "lower
              "lowerRoman": "lower-roman", "upperRoman": "upper-roman"}
 SAFE_ID = re.compile(r"[A-Za-z0-9 _.-]+")
 EXT_TYPES = {"png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "svg"}
+ALTERNATE = "{%s}AlternateContent" % MC
+FALLBACK = "{%s}Fallback" % MC
+TEXTBOX = qn("w:txbxContent")
+DRAWN = (qn("w:drawing"), qn("w:pict"), qn("w:object"), ALTERNATE)
+VML = "{urn:schemas-microsoft-com:vml}"
+VML_SHAPES = {VML + n for n in ("shape", "rect", "roundrect", "oval", "line", "polyline", "arc", "curve")}
+CSS_POINTS = {"pt": 1.0, "in": 72.0, "cm": 28.3465, "mm": 2.83465, "px": 0.75, "pc": 12.0}
 
 
 def on(el) -> bool:
@@ -71,9 +78,10 @@ def run_marks(rpr, charstyles: dict) -> dict:
     rs = val(child(rpr, "w:rStyle"))
     if rs and rs in charstyles:
         marks.update(charstyles[rs])
-    if on(child(rpr, "w:b")):
+    rtl = on(child(rpr, "w:rtl"))
+    if on(child(rpr, "w:b")) or rtl and on(child(rpr, "w:bCs")):
         marks["bold"] = True
-    if on(child(rpr, "w:i")):
+    if on(child(rpr, "w:i")) or rtl and on(child(rpr, "w:iCs")):
         marks["italic"] = True
     if on(child(rpr, "w:strike")) or on(child(rpr, "w:dstrike")):
         marks["strike"] = True
@@ -92,10 +100,10 @@ def run_marks(rpr, charstyles: dict) -> dict:
             marks["underline"] = "double" if low.startswith("double") else "dotted" if "dot" in low and "dash" not in low else "dash" if "dash" in low else "wavy" if "wav" in low else True
     fonts = child(rpr, "w:rFonts")
     if fonts is not None:
-        f = fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi"))
+        f = (fonts.get(qn("w:cs")) if rtl else None) or fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi"))
         if f:
             marks["font"] = f
-    sz = num(val(child(rpr, "w:sz")), 2)
+    sz = (num(val(child(rpr, "w:szCs")), 2) if rtl else None) or num(val(child(rpr, "w:sz")), 2)
     if sz:
         marks["size"] = sz
     col = val(child(rpr, "w:color"))
@@ -126,9 +134,13 @@ class Reader:
         self.idmap: dict[str, str] = {}
         self.charstyles: dict[str, dict] = {}
         self.pstyles: dict[str, dict] = {}
+        self.default_pstyle = self.ppr_default = None
         self.abstract: dict[str, dict[int, dict]] = {}
         self.nums: dict[str, dict] = {}
-        self.seen_levels: set[tuple[str, int]] = set()
+        self.schemes: dict[str, str] = {}
+        self.counts: dict[str, dict[int, int]] = {}
+        self.seen_nums: set[str] = set()
+        self.heading_numbers = False
         self.sect_ids: list[str] = []
         self.sect_cursor = 0
         self.section_id = ""
@@ -147,6 +159,10 @@ class Reader:
         self.cm_map: dict[str, str] = {}
         self.cm_active: list[str] = []
         self.cm_quote: dict[str, str] = {}
+        self.left: dict[str, int] = {}
+
+    def tell(self, key: str, n: int = 1) -> None:
+        self.left[key] = self.left.get(key, 0) + n
 
     def rev_info(self, el) -> dict:
         return {"author": (el.get(qn("w:author")) or "Unknown")[:200], "time": docx_rev.parse_iso(el.get(qn("w:date")))}
@@ -212,8 +228,12 @@ class Reader:
         self.sections(body)
         self.section_id = self.sect_ids[0]
         docx_comments.read(self)
+        docx_forms.into_paragraphs(body)
         self.prepass(body)
+        if self.headings_numbered(body):
+            self.heading_numbers = self.doc["settings"]["headingNumbers"] = True
         self.doc["tabs"][0]["body"] = self.blocks(list(body), self.d.part) or self.doc["tabs"][0]["body"]
+        common.settle_starts(self.doc["tabs"][0]["body"])
         for fid, quote in self.cm_quote.items():
             if fid in self.doc.get("comments", {}):
                 self.doc["comments"][fid]["quote"] = quote.strip()[:240]
@@ -223,6 +243,8 @@ class Reader:
                 if name not in mm["columns"] and len(mm["columns"]) < 60:
                     mm["columns"].append(name)
         notes.read_docx(self)
+        if any(str(p.partname).lower().endswith("vbaproject.bin") for p in self.d.part.package.iter_parts()):
+            self.tell("macros")
         return self.doc, self.b.media
 
     def meta(self) -> None:
@@ -265,7 +287,8 @@ class Reader:
         if dd is not None:
             rpr = child(child(dd, "w:rPrDefault"), "w:rPr")
             defaults_run = self.style_run(rpr)
-            defaults_para = self.style_para(child(child(dd, "w:pPrDefault"), "w:pPr"))
+            self.ppr_default = child(child(dd, "w:pPrDefault"), "w:pPr")
+            defaults_para = self.style_para(self.ppr_default)
         els = [el for el in root.findall(qn("w:style")) if el.get(qn("w:styleId"))]
         used = {el.get(qn("w:styleId")) for el in els if SAFE_ID.fullmatch(el.get(qn("w:styleId")))}
         for el in els:
@@ -303,6 +326,8 @@ class Reader:
                     spec["para"]["outlineLevel"] = int(fid[7:])
                 self.doc["styles"][fid] = spec
                 self.pstyles[sid] = el
+                if (el.get(qn("w:default")) or "") in ("1", "true", "on"):
+                    self.default_pstyle = el
         for fid, spec in list(self.doc["styles"].items()):
             if spec.get("basedOn") == fid:
                 spec["basedOn"] = None
@@ -357,6 +382,7 @@ class Reader:
                 levels[il] = {"fmt": val(child(lvl, "w:numFmt")) or "decimal", "text": val(child(lvl, "w:lvlText")) or "",
                               "start": int(num(val(child(lvl, "w:start"))) or 1)}
             self.abstract[a.get(qn("w:abstractNumId"))] = levels
+            self.schemes[a.get(qn("w:abstractNumId"))] = common.multilevel_of([(NUMFMT_IN.get(levels[n]["fmt"], ""), levels[n]["text"]) for n in range(9) if n in levels])
         for n in root.findall(qn("w:num")):
             over = {}
             for o in n.findall(qn("w:lvlOverride")):
@@ -387,6 +413,14 @@ class Reader:
         if lvl is None:
             return {"kind": "bullet", "level": level}
         out: dict = {"level": level}
+        counts = self.counts.setdefault(n["abstract"], {})
+        if nid not in self.seen_nums:
+            self.seen_nums.add(nid)
+            for lv in n["over"]:
+                counts.pop(lv, None)
+        counts[level] = counts[level] + 1 if level in counts else n["over"].get(level, lvl["start"])
+        for deeper in [k for k in counts if k > level]:
+            del counts[deeper]
         if lvl["fmt"] == "bullet":
             out["kind"] = "bullet"
             ch = lvl["text"]
@@ -402,13 +436,25 @@ class Reader:
                     out["prefix"] = pre
                 if m.group(3) != ".":
                     out["suffix"] = re.sub(r"%\d\.?", "", m.group(3))
-            key = (nid, level)
-            if key not in self.seen_levels:
-                self.seen_levels.add(key)
-                start = n["over"].get(level, lvl["start"])
-                if start != 1:
-                    out["start"] = start
+            if self.schemes.get(n["abstract"]):
+                out = {"level": level, "kind": "number", "multilevel": self.schemes[n["abstract"]]}
+            out["start"] = counts[level]
         return out
+
+    def headings_numbered(self, body) -> bool:
+        found = False
+        for p in body.iter(qn("w:p")):
+            ppr = child(p, "w:pPr")
+            sid = val(child(ppr, "w:pStyle"))
+            style = self.idmap.get(sid or "", "")
+            if style not in ("Heading1", "Heading2", "Heading3"):
+                continue
+            spr = child(child(self.pstyles.get(sid), "w:pPr"), "w:numPr")
+            n = self.nums.get(val(child(spr, "w:numId")) or "") if spr is not None and child(ppr, "w:numPr") is None else None
+            if n is None or n["over"] or self.schemes.get(n["abstract"]) != "legal" or int(val(child(spr, "w:ilvl")) or 0) != int(style[-1]) - 1:
+                return False
+            found = True
+        return found
 
     def sections(self, body) -> None:
         sps = []
@@ -418,13 +464,13 @@ class Reader:
         order = [s for s in sps if s.getparent() is not body] + [s for s in sps if s.getparent() is body]
         self.sect_elements = order or [None]
         secs = []
-        for i, sp in enumerate(self.sect_elements):
-            secs.append(self.make_section(sp, i))
+        for sp in self.sect_elements:
+            secs.append(self.make_section(sp))
         self.doc["sections"] = secs
         self.sect_ids = [s["id"] for s in secs]
         self.apply_headers(secs)
 
-    def make_section(self, sp, index: int) -> dict:
+    def make_section(self, sp) -> dict:
         sec = model.default_section()
         if sp is None:
             return sec
@@ -465,11 +511,9 @@ class Reader:
         if pb is not None and len(pb):
             first = pb[0]
             sec["pageBorder"] = "double" if val(first) == "double" else "accent" if (num(first.get(qn("w:sz"))) or 0) >= 12 else "thin"
-        if index == 0:
-            bg = self.d.element.find(qn("w:background"))
-            col = val(bg, "w:color")
-            if col and re.fullmatch(r"[0-9a-fA-F]{6}", col):
-                sec["pageColor"] = "#" + col.lower()
+        col = val(self.d.element.find(qn("w:background")), "w:color")
+        if col and re.fullmatch(r"[0-9a-fA-F]{6}", col):
+            sec["pageColor"] = "#" + col.lower()
         return sec
 
     def apply_headers(self, secs: list[dict]) -> None:
@@ -489,15 +533,38 @@ class Reader:
                     if item:
                         sec[kind][key] = item
 
+    def hf_lines(self, root) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        for el in root:
+            if el.tag == qn("w:p"):
+                props = {"align": self.para_props(child(el, "w:pPr")).get("align") or "left"}
+                self.direction(child(el, "w:pPr"), props)
+                out.append((self.hf_text(el), props["align"]))
+            elif el.tag == qn("w:tbl"):
+                self.tell("hf_table")
+                for tr in el.findall(qn("w:tr")):
+                    cells = [" ".join(t.strip() for t, _ in self.hf_lines(tc) if t.strip()) for tc in tr.iter(qn("w:tc")) if next(tc.iterancestors(qn("w:tr")), None) is tr]
+                    if any(cells):
+                        out.append(("\t".join(cells), ""))
+            elif el.tag in (qn("w:sdt"), qn("w:sdtContent"), qn("w:ins"), qn("w:customXml")):
+                out.extend(self.hf_lines(el))
+        return out
+
     def hf_item(self, hf) -> dict | None:
         lines = []
         align = None
-        for p in hf.paragraphs:
-            text = self.hf_text(p._p)
+        root = hf._element
+        for text, al in self.hf_lines(root):
             if text.strip() and align is None:
-                al = val(child(child(p._p, "w:pPr"), "w:jc"))
-                align = {"center": "center", "right": "right", "end": "right"}.get(al or "", "left")
+                align = {"center": "center", "right": "right", "end": "right"}.get(al, "left")
             lines.append(text)
+        for path in root.iter(VML + "textpath"):
+            if (path.get("string") or "").strip():
+                self.doc["settings"].setdefault("watermark", path.get("string").strip()[:200])
+                break
+        for d in root.iter(*DRAWN[:3]):
+            if next(d.iterancestors(FALLBACK), None) is None and next(d.iter(VML + "textpath"), None) is None and (next(d.iter(TEXTBOX), None) is None or self.own_blips(d)):
+                self.tell("hf_picture")
         while lines and not lines[-1].strip():
             lines.pop()
         if not any(l.strip() for l in lines):
@@ -510,9 +577,14 @@ class Reader:
         skip = False
         instr = ""
         collecting = False
+        twice = {d for f in p.iter(FALLBACK) if next(f.getparent().iter(qn("w:t")), None) is not next(f.iter(qn("w:t")), None) for d in f.iter()}
         for el in p.iter():
             tag = el.tag
-            if tag == qn("w:fldChar"):
+            if el in twice:
+                continue
+            if tag == qn("w:p") and el is not p and "".join(out).strip():
+                out.append("\n")
+            elif tag == qn("w:fldChar"):
                 t = el.get(qn("w:fldCharType"))
                 if t == "begin":
                     depth += 1
@@ -526,6 +598,8 @@ class Reader:
                         out.append(token)
                         skip = True
                 elif t == "end":
+                    if collecting:
+                        out.append(self.field_token(instr))
                     depth = max(0, depth - 1)
                     skip = False
                     collecting = False
@@ -542,6 +616,8 @@ class Reader:
             elif tag == qn("w:tab"):
                 if el.getparent().tag == qn("w:r"):
                     out.append("\t")
+            elif tag == qn("w:ptab"):
+                out.append("\t")
         return "".join(out)
 
     @staticmethod
@@ -620,6 +696,26 @@ class Reader:
             if out:
                 props["tabs"] = out
         return props
+
+    def inherited(self, ppr, sid: str | None, tag: str):
+        got = child(ppr, tag)
+        el = self.pstyles.get(sid or "") if sid in self.pstyles else self.default_pstyle
+        depth = 0
+        while got is None and el is not None and depth < 12:
+            got = child(child(el, "w:pPr"), tag)
+            el = self.pstyles.get(val(child(el, "w:basedOn")) or "")
+            depth += 1
+        return child(self.ppr_default, tag) if got is None else got
+
+    def direction(self, ppr, props: dict) -> None:
+        sid = val(child(ppr, "w:pStyle"))
+        if not on(self.inherited(ppr, sid, "w:bidi")):
+            return
+        props["dir"] = "rtl"
+        if val(self.inherited(ppr, sid, "w:jc")) in ("right", "end"):
+            props["align"] = "left"
+        elif props.get("align") == "left":
+            props["align"] = "right"
 
     @staticmethod
     def toc_instr(p) -> str | None:
@@ -709,6 +805,13 @@ class Reader:
             entries.append(entry)
         out.append({"type": "toc", "id": new_id("r_"), "title": title, "entries": entries, "opts": opts})
 
+    @staticmethod
+    def is_field(pr) -> bool:
+        if pr is None or any(child(pr, t) is not None for t in ("w:docPartObj", "w:docPartList", "w:picture", "w:citation", "w:bibliography", "w:equation", "w:group")):
+            return False
+        tag = val(child(pr, "w:tag")) or ""
+        return not tag.startswith("goog_rdk_") and (bool(tag) or any(child(pr, t) is not None for t in ("w:alias", "w:text", "w:richText", "w:dropDownList", "w:comboBox", "w:date", "w:showingPlcHdr")) or pr.find("{%s}checkbox" % W14) is not None)
+
     def blocks(self, nodes: list, part) -> list[dict]:
         out: list[dict] = []
         i = 0
@@ -730,11 +833,15 @@ class Reader:
                 content = el.find(qn("w:sdtContent"))
                 if content is not None:
                     sub = self.blocks(list(content), part)
+                    if self.is_field(child(el, "w:sdtPr")) and not (sub and sub[0].get("type") == "toc"):
+                        self.tell("control")
                     if sub and sub[0].get("type") == "toc" and not sub[0].get("title") and out and out[-1].get("type") == "paragraph" and out[-1].get("style") == "TOCHeading":
                         sub[0]["title"] = common.plain(out.pop()["content"]).strip()
                     out.extend(sub)
             elif tag in (qn("w:ins"), qn("w:customXml")):
                 out.extend(self.blocks(list(el), part))
+            elif tag in (qn("w:altChunk"), qn("w:subDoc")):
+                self.tell("chunk")
             elif tag == qn("w:commentRangeStart"):
                 self.cm_start(el.get(qn("w:id")))
             elif tag == qn("w:commentRangeEnd"):
@@ -768,6 +875,7 @@ class Reader:
             style = "Normal"
         style_el = self.pstyles.get(sid or "")
         props = self.para_props(ppr)
+        self.direction(ppr, props)
         fp = child(ppr, "w:framePr")
         if fp is not None and fp.get(qn("w:dropCap")) in ("drop", "margin"):
             letters = "".join(t.text or "" for t in p.iter(qn("w:t")))
@@ -780,7 +888,9 @@ class Reader:
                     cap["font"] = font
                 self.pending_cap = {"cap": cap, "text": letters.strip()}
                 return []
-        lst = self.list_of(ppr, style_el)
+        lst = None if self.heading_numbers and style in ("Heading1", "Heading2", "Heading3") else self.list_of(ppr, style_el)
+        if lst and lst.get("multilevel"):
+            props["multilevel"] = lst.pop("multilevel")
         sect = child(ppr, "w:sectPr")
         mark = child(child(ppr, "w:rPr"), "w:ins") if ppr is not None else None
         mark_del = child(child(ppr, "w:rPr"), "w:del") if ppr is not None else None
@@ -813,10 +923,15 @@ class Reader:
                     out.append({"type": "columnBreak", "id": new_id("p_")})
                     first = False
                     continue
+                if isinstance(seg, dict):
+                    if props.get("align") != "center":
+                        seg["align"] = "right" if props.get("align") == "right" else "left"
+                    out.append(seg)
+                    continue
                 runs = common.merge_runs(seg)
                 if not runs and not first:
                     continue
-                if not runs and len(segments["items"]) > 1 and any(isinstance(s, str) for s in segments["items"]):
+                if not runs and len(segments["items"]) > 1 and any(isinstance(s, (str, dict)) for s in segments["items"]):
                     continue
                 if not runs and sect is not None:
                     continue
@@ -845,13 +960,31 @@ class Reader:
         return out
 
     def segments(self, p, part, ppr) -> dict:
-        items: list = [[]]
         state = {"check": None, "field": [], "result_link": None, "rev": {}, "bm_open": {}}
         marks_cache: dict = {}
 
+        def review() -> dict:
+            m: dict = {}
+            if self.cm_active:
+                m["comment"] = list(self.cm_active)
+            for kind in ("ins", "del"):
+                info = state["rev"].get(kind)
+                if info:
+                    m[kind] = {"id": self.rev_id(kind, info), **info}
+                else:
+                    self.rev_active.pop(kind, None)
+            return m
+
+        class Runs(list):
+            def append(self, run: dict) -> None:
+                stamp = review() if run.get("type") not in ("text", "bookmark") else None
+                super().append({**run, "marks": {**(run.get("marks") or {}), **stamp}} if stamp else run)
+
+        items: list = [Runs()]
+
         def cur() -> list:
             if not isinstance(items[-1], list):
-                items.append([])
+                items.append(Runs())
             return items[-1]
 
         def add_text(text: str, marks: dict, link: str | None) -> None:
@@ -860,17 +993,10 @@ class Reader:
             m = dict(marks)
             if link:
                 m["link"] = link
-            if self.cm_active:
-                m["comment"] = list(self.cm_active)
-                for fid in self.cm_active:
-                    if len(self.cm_quote.get(fid, "")) < 240:
-                        self.cm_quote[fid] = self.cm_quote.get(fid, "") + text
-            for kind in ("ins", "del"):
-                info = state["rev"].get(kind)
-                if info:
-                    m[kind] = {"id": self.rev_id(kind, info), **info}
-                else:
-                    self.rev_active.pop(kind, None)
+            for fid in self.cm_active:
+                if len(self.cm_quote.get(fid, "")) < 240:
+                    self.cm_quote[fid] = self.cm_quote.get(fid, "") + text
+            m.update(review())
             fmt = m.pop("fmt", None)
             if fmt:
                 m["fmt"] = {"id": self.rev_id("fmt", fmt, json.dumps(fmt["ops"], sort_keys=True)), **fmt}
@@ -901,7 +1027,7 @@ class Reader:
                         f = fields.pop()
                         finish_field(f, link)
                     continue
-                if fields and t == qn("w:instrText"):
+                if fields and t in (qn("w:instrText"), qn("w:delInstrText")):
                     if fields[-1]["phase"] == "instr":
                         fields[-1]["instr"] += c.text or ""
                     continue
@@ -935,10 +1061,15 @@ class Reader:
                     add_text(chr(int(ch, 16) & 0xFFFF) if ch and not (0xF000 <= int(ch, 16) <= 0xF0FF or 0xD800 <= int(ch, 16) & 0xFFFF <= 0xDFFF) else "\u2022", marks, link)
                 except ValueError:
                     pass
-            elif t in (qn("w:drawing"), qn("w:pict"), "{%s}AlternateContent" % MC):
-                run = self.drawing(c, part)
-                if run:
-                    cur().append(run)
+            elif t in DRAWN:
+                for run in self.drawing(c, part):
+                    (items if run["type"] == "chart" else cur()).append(run)
+            elif t == qn("w:ptab"):
+                cur().append({"type": "tab"})
+            elif t == qn("w:ruby"):
+                self.tell("ruby")
+                for r in c.iterfind(f"{qn('w:rubyBase')}/{qn('w:r')}"):
+                    handle_run(r, link)
             elif t == qn("w:footnoteReference") or t == qn("w:endnoteReference"):
                 ref = notes.reference_run(self, c)
                 if ref:
@@ -954,7 +1085,7 @@ class Reader:
                 for c, marks in result:
                     emit_child(c, marks, url or link)
                 return
-            text = "".join(c.text or "" for c, _ in result if c.tag == qn("w:t"))
+            text = "".join(c.text or "" for c, _ in result if c.tag in (qn("w:t"), qn("w:delText")))
             parts = instr.split()
             if instr.startswith("="):
                 code = "=" + instr[1:].split("\\#")[0].strip()
@@ -1024,7 +1155,7 @@ class Reader:
             run: dict = {"type": "control", "kind": kind, "title": title[:80]}
             if tg:
                 run["tag"] = tg[:60]
-            texts = [r for r in gathered if r.get("type") == "text"]
+            texts = [common.text_run(" ") if r.get("type") in ("tab", "break") else r for r in gathered if r.get("type") in ("text", "tab", "break")]
             text = "".join(r["text"] for r in texts)
             showing = child(pr, "w:showingPlcHdr") is not None
             if kind == "checkbox":
@@ -1044,7 +1175,7 @@ class Reader:
             if kind == "date":
                 run["format"] = val(child(child(pr, "w:date"), "w:dateFormat")) or ""
             if kind in ("text", "richtext") and not showing:
-                skip = ("comment", "ins", "del", "fmt")
+                skip = ("comment", "fmt", *[k for k in ("ins", "del") if state["rev"].get(k)])
                 content = [common.text_run(r["text"], {k: v for k, v in r["marks"].items() if k not in skip} or None) for r in texts if r.get("marks")]
                 if any(r.get("marks") for r in content):
                     run["content"] = [common.text_run(r["text"], {k: v for k, v in (r.get("marks") or {}).items() if k not in skip} or None) for r in texts]
@@ -1120,10 +1251,17 @@ class Reader:
                         items.append([])
                         walk(content, link)
                         gathered = [r for seg in items[mark:] if isinstance(seg, list) for r in seg]
+                        charts = [seg for seg in items[mark:] if isinstance(seg, dict)]
                         del items[mark:]
                         cur().append(control_run(pr, kind, "", gathered, False))
+                        for r in gathered:
+                            if r.get("type") in ("image", "shape"):
+                                cur().append(r)
+                        items.extend(charts)
                         continue
                     if content is not None:
+                        if self.is_field(pr):
+                            self.tell("control")
                         walk(content, link)
                 elif t in ("{%s}oMath" % M_NS, "{%s}oMathPara" % M_NS):
                     latex = omml.from_omml(c).strip()
@@ -1135,59 +1273,144 @@ class Reader:
                 open_bm[0]["covers"] = open_bm[1][:200]
         return {"items": items, "check": state["check"]}
 
-    def drawing(self, el, part) -> dict | None:
-        if el.tag == "{%s}AlternateContent" % MC:
-            choice = el.find("{%s}Choice" % MC)
-            el = choice if choice is not None else el
-            for c in el:
-                got = self.drawing(c, part)
-                if got:
-                    return got
-            return None
-        blip = el.find(".//{%s}blip" % A)
+    @staticmethod
+    def own(el, *tags) -> list:
+        box = next(el.iterancestors(TEXTBOX), None)
+        return [n for n in el.iter(*tags) if next(n.iterancestors(TEXTBOX), None) is box]
+
+    def own_blips(self, el) -> list:
+        return self.own(el, "{%s}blip" % A, VML + "imagedata")
+
+    def alternate(self, el, part) -> list[dict]:
+        before = self.left
+        first = None
+        for branch in el:
+            self.left = dict(before)
+            got = [run for c in branch if c.tag in DRAWN for run in self.drawing(c, part)]
+            charts = (first or {}).get("chart", 0) - before.get("chart", 0)
+            if charts > 0:
+                got = [run for run in got if run["type"] == "image"]
+            if got:
+                if charts > 0:
+                    self.tell("chart_picture", charts)
+                return got
+            first = self.left if first is None else first
+        self.left = before if first is None else first
+        return []
+
+    def drawing(self, el, part) -> list[dict]:
+        if el.tag == ALTERNATE:
+            return self.alternate(el, part)
+        blips, boxes = self.own_blips(el), self.own(el, TEXTBOX)
+        paths = [p for p in el.iter(VML + "textpath") if (p.get("string") or "").strip()]
+        many = len(blips) + len(boxes) > 1
+        w, h = self.size_of(el, el, False)
+        out: list[dict] = []
+        for tx in boxes:
+            out.append(self.text_box(self.box_text(tx), *self.size_of(tx, el, many)))
+            for r in tx.iter(qn("w:r")):
+                if next(r.iterancestors(TEXTBOX), None) is tx:
+                    out.extend(run for c in r if c.tag in DRAWN for run in self.drawing(c, part))
+        for path in paths:
+            out.append({**self.text_box(path.get("string").strip(), *self.size_of(path, el, True)), "kind": "wordArt", "stroke": ""})
+        pictures = [run for blip in blips for run in [self.picture(el, blip, *self.size_of(blip, el, many), part)] if run]
+        out.extend(pictures)
+        if el.tag == qn("w:object"):
+            self.tell("object_picture" if pictures and pictures[0]["type"] == "image" else "object")
+            return out
+        known = False
+        for node in self.own(el, "{%s}graphicData" % A):
+            uri = node.get("uri") or ""
+            known = known or uri.endswith(("/chart", "/chartex", "/diagram"))
+            if uri.endswith(("/chart", "/chartex")):
+                ref = node.find(docx_parts.C + "chart")
+                related = part.related_parts.get(ref.get(qn("r:id")) or "") if ref is not None else None
+                block = docx_parts.chart(related.blob, w or 468.0, h or 252.0) if related is not None else None
+                self.tell("chart_drawn" if block else "chart")
+                if block:
+                    out.append(block)
+            elif uri.endswith("/diagram"):
+                ref = node.find("{http://schemas.openxmlformats.org/drawingml/2006/diagram}relIds")
+                related = part.related_parts.get(ref.get(qn("r:dm")) or "") if ref is not None else None
+                words = docx_parts.diagram_words(related.blob) if related is not None else ""
+                self.tell("smartart" if words else "shape")
+                if words:
+                    out.append(self.text_box(words, w, h))
+        bare = [s for s in self.own(el, "{%s}wsp" % WPS, *VML_SHAPES) if next(s.iter(TEXTBOX, "{%s}blip" % A, VML + "imagedata", VML + "textpath"), None) is None]
+        if bare:
+            self.tell("shape", len(bare))
+        elif not (out or blips or known):
+            self.tell("shape")
+        return out
+
+    @staticmethod
+    def text_box(text: str, w: float | None, h: float | None) -> dict:
+        return {"type": "shape", "kind": "textBox", "width": round(w or 216.0, 2), "height": round(h or 72.0, 2), "text": text, "fill": "", "stroke": "#000000", "strokeWidth": 0.75, "wrap": "inline"}
+
+    @staticmethod
+    def box_text(tx) -> str:
+        lines = []
+        for p in tx.iter(qn("w:p")):
+            if next(p.iterancestors(TEXTBOX), None) is not tx:
+                continue
+            line = ""
+            for n in p.iter(qn("w:t"), qn("w:tab"), qn("w:ptab"), qn("w:br"), qn("w:cr")):
+                if next(n.iterancestors(TEXTBOX), None) is tx and n.getparent().tag == qn("w:r"):
+                    line += (n.text or "") if n.tag == qn("w:t") else "\t" if n.tag in (qn("w:tab"), qn("w:ptab")) else "\n"
+            lines.append(line)
+        return "\n".join(lines).strip()
+
+    @staticmethod
+    def size_of(node, el, inside: bool) -> tuple[float | None, float | None]:
         extent = el.find(".//{%s}extent" % WP)
-        if blip is None and el.tag == qn("w:pict"):
-            return self.vml_image(el, part)
-        w = num(extent.get("cx"), 12700) if extent is not None else None
-        h = num(extent.get("cy"), 12700) if extent is not None else None
-        if blip is not None:
-            rid = blip.get(qn("r:embed"))
-            if not rid or rid not in part.related_parts:
+        if extent is None:
+            style = next((s.get("style") for s in (node, *node.iterancestors()) if s.get("style") and "width" in s.get("style")), None)
+            if style is None and node is el:
+                style = next((s.get("style") for s in el.iter(*VML_SHAPES) if s.get("style")), None)
+            found = {k: float(v) * CSS_POINTS[u] for k, v, u in re.findall(r"(?:^|;)\s*(width|height)\s*:\s*([\d.]+)(pt|in|cm|mm|px|pc)\b", style or "")}
+            return found.get("width") or None, found.get("height") or None
+        w, h = num(extent.get("cx"), 12700), num(extent.get("cy"), 12700)
+        owner = next((a for a in node.iterancestors("{%s}pic" % PIC, "{%s}wsp" % WPS)), None) if inside else None
+        ext = owner.find(".//{%s}xfrm/{%s}ext" % (A, A)) if owner is not None else None
+        if ext is None:
+            return w, h
+        group = el.find(".//{%s}xfrm/{%s}chExt" % (A, A))
+        gw, gh = (num(group.get("cx"), 12700), num(group.get("cy"), 12700)) if group is not None else (None, None)
+        ow, oh = num(ext.get("cx"), 12700) or 0, num(ext.get("cy"), 12700) or 0
+        return (ow * w / gw if gw and w else ow) or w, (oh * h / gh if gh and h else oh) or h
+
+    def picture(self, el, blip, w: float | None, h: float | None, part) -> dict | None:
+        rid = blip.get(qn("r:id")) if blip.tag == VML + "imagedata" else blip.get(qn("r:embed"))
+        related = part.related_parts.get(rid or "")
+        if related is None:
+            self.tell("picture_missing")
+            return None
+        alt = ""
+        dp = el.find(".//{%s}docPr" % WP)
+        if dp is not None:
+            alt = dp.get("descr") or ""
+        run = self.b.image(related.blob, w, h, alt, str(related.partname).rsplit("/", 1)[-1])
+        if run is None:
+            if el.tag == qn("w:object"):
                 return None
-            related = part.related_parts[rid]
-            alt = ""
-            dp = el.find(".//{%s}docPr" % WP)
-            if dp is not None:
-                alt = dp.get("descr") or ""
-            run = self.b.image(related.blob, w, h, alt, str(related.partname).rsplit("/", 1)[-1])
-            if run is None:
-                return {"type": "text", "text": f"[{alt or 'picture'}]"}
-            sr = el.find(".//{%s}srcRect" % A)
-            if sr is not None:
-                crop = {k: round(min(0.9, (num(sr.get(a)) or 0) / 100000), 4) for k, a in (("t", "t"), ("r", "r"), ("b", "b"), ("l", "l"))}
-                crop = {k: v for k, v in crop.items() if v > 0}
-                if crop:
-                    run["crop"] = crop
-            xf = el.find(".//{%s}xfrm" % A)
-            if xf is not None and xf.get("rot"):
-                rot = (num(xf.get("rot")) or 0) / 60000 % 360
-                if rot:
-                    run["rotate"] = round(rot, 2)
-            anchor = el.find(".//{%s}anchor" % WP)
-            if anchor is not None:
-                self.anchor_props(anchor, run)
-            return run
-        tx = None
-        for c in el.iter():
-            if c.tag.endswith("}txbxContent"):
-                tx = c
-                break
-        if tx is not None and w and h:
-            lines = []
-            for p in tx.iter(qn("w:p")):
-                lines.append("".join(t.text or "" for t in p.iter(qn("w:t"))))
-            return {"type": "shape", "kind": "textBox", "width": round(w, 2), "height": round(h, 2), "text": "\n".join(lines).strip(), "fill": "", "stroke": "#000000", "strokeWidth": 0.75, "wrap": "inline"}
-        return None
+            self.tell("picture_format")
+            return {"type": "text", "text": f"[{alt or 'picture'}]"}
+        holder = next(blip.iterancestors("{%s}pic" % PIC), el)
+        sr = holder.find(".//{%s}srcRect" % A)
+        if sr is not None:
+            crop = {k: round(min(0.9, (num(sr.get(a)) or 0) / 100000), 4) for k, a in (("t", "t"), ("r", "r"), ("b", "b"), ("l", "l"))}
+            crop = {k: v for k, v in crop.items() if v > 0}
+            if crop:
+                run["crop"] = crop
+        xf = holder.find(".//{%s}xfrm" % A)
+        if xf is not None and xf.get("rot"):
+            rot = (num(xf.get("rot")) or 0) / 60000 % 360
+            if rot:
+                run["rotate"] = round(rot, 2)
+        anchor = el.find("{%s}anchor" % WP)
+        if anchor is not None:
+            self.anchor_props(anchor, run)
+        return run
 
     def anchor_props(self, anchor, run: dict) -> None:
         if anchor.get("behindDoc") == "1":
@@ -1214,15 +1437,6 @@ class Reader:
             al = ph.find("{%s}align" % WP)
             if al is not None and al.text == "right":
                 run["side"] = "right"
-
-    def vml_image(self, el, part) -> dict | None:
-        for c in el.iter():
-            if c.tag.endswith("}imagedata"):
-                rid = c.get(qn("r:id"))
-                if rid and rid in part.related_parts:
-                    related = part.related_parts[rid]
-                    return self.b.image(related.blob, None, None, "", str(related.partname).rsplit("/", 1)[-1])
-        return None
 
     def table(self, tbl, part) -> dict:
         grid_el = child(tbl, "w:tblGrid")
@@ -1304,8 +1518,15 @@ class Reader:
             height = num(val(th), 20) if th is not None else None
             if height and height > 0:
                 row_out = {"height": round(height, 2), "cells": cells}
+            for key, tag in (("rvIns", "w:ins"), ("rvDel", "w:del")):
+                change = child(r["pr"], tag)
+                if change is not None:
+                    info = self.rev_info(change)
+                    row_out[key] = {"id": self.rev_id(key, info), **info}
             rows_out.append(row_out)
         pr = child(tbl, "w:tblPr")
+        if on(child(pr, "w:bidiVisual")) and ncols > 1:
+            self.tell("table_dir")
         sid = val(child(pr, "w:tblStyle"))
         direct = child(pr, "w:tblBorders")
         if direct is not None:
@@ -1336,9 +1557,13 @@ class Reader:
         return block
 
 
-def read(data: bytes, name: str) -> tuple[dict, dict[str, bytes]]:
+def read(data: bytes, name: str, left: list[str] | None = None) -> tuple[dict, dict[str, bytes]]:
     try:
-        return Reader(data, name).read()
+        reader = Reader(data, name)
+        out = reader.read()
+        if left is not None:
+            left.extend(docx_parts.sentences(reader.left))
+        return out
     except common.Unsupported:
         raise
     except (KeyError, ValueError, AttributeError, TypeError, zipfile.BadZipFile, etree.XMLSyntaxError) as exc:

@@ -136,7 +136,7 @@ function updateChange(n: HTMLElement, c: Change): void {
   setText(n.querySelector('.rv-time'), when(c.time));
   const snip = n.querySelector<HTMLElement>('.rv-snip')!;
   setText(snip, c.text.length > 140 ? `${c.text.slice(0, 140)}...` : c.text);
-  setClass(snip, 'is-del', c.kind === 'del');
+  setClass(snip, 'is-del', c.kind === 'del' || c.kind === 'rowDel');
 }
 
 export function refresh(): void {
@@ -369,7 +369,7 @@ function build(): HTMLElement {
       const c = collectChanges(view().state.doc).find((x) => x.key === row.dataset.key);
       if (c) {
         const v = view();
-        v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, c.ranges[0].from, c.ranges[c.ranges.length - 1].to)).scrollIntoView().setMeta(REVIEW_META, true));
+        v.dispatch(v.state.tr.setSelection(TextSelection.between(v.state.doc.resolve(c.ranges[0].from), v.state.doc.resolve(c.ranges[c.ranges.length - 1].to))).scrollIntoView().setMeta(REVIEW_META, true));
       }
     }
   });

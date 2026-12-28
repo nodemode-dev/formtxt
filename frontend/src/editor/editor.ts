@@ -1,21 +1,25 @@
 import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
-import { history, redo, undo } from 'prosemirror-history';
+import { history, redo, undo, undoDepth } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
-import type { Mark } from 'prosemirror-model';
+import { EXT_ADOPTED, EXT_LOADED, EXT_NODE_VIEWS, EXT_PLUGINS } from './ext/plugins';
+import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { type Command, EditorState, NodeSelection, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import type { FtxtDocument, ParaProps, RunProps } from '../engine/model';
+import { alike } from '../engine/merge';
 import { Dialog } from '../ui/dialog';
 import { el, escapeHtml, patchList, setClass, setHidden, setText, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
-import { type CaseMode, KEEP_MARKS, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
+import { type CaseMode, KEEP_MARKS, NO_BREAK_HERE, changeCase, clearFormatting, insertColumnBreak, insertPageBreak, mark, setAlign, setLineSpacing, setLink, setMarkValue, setParaProps, setStyle, shiftIndent, splitWithNextStyle, toggleChecked, toggleCodeBlock, toggleCollapsed, toggleList } from './commands';
 import { fromPM, toPM } from './convert';
-import { collapsePlugin, findKey, findPlugin, rules, uniqueIds } from './plugins';
+import { DocStep } from './doc-step';
+import { SYSTEM } from './ext/versions/core';
+import { collapsePlugin, expandMatch, findKey, findMatches, findPlugin, rules, uniqueIds } from './plugins';
 import type { DocTab, Section, Style } from '../engine/model';
 import { GAP, Paginator, cloneHit, pagesKey, pagesPlugin } from './pages';
+import { pastedLists, pastedSlice } from './paste-lists';
 import { Ruler } from './ruler';
 import { layoutTabs } from './tabs';
 import { addRowAfter, goToNextCell, isInTable } from 'prosemirror-tables';
@@ -32,7 +36,7 @@ import { chipPlugin } from './chips';
 import { sectionGeometry, sectionsKey, sectionsPlugin } from './sections';
 import { STYLE_SETS, applyStyleSet, setFonts } from './stylesets';
 import { api } from '../io/api';
-import { toast } from '../ui/toast';
+import { toast, undoToast } from '../ui/toast';
 
 export type ViewMode = 'print' | 'draft' | 'read' | 'focus';
 import { ALIGNS, hexColor, mediaUrl, schema, setMediaDocument } from './schema';
@@ -42,6 +46,7 @@ export const FONTS = ['Inter', 'Source Serif 4', 'Libre Baskerville', 'Lora', 'M
 const SERIF = new Set(['Source Serif 4', 'Libre Baskerville', 'Lora', 'Merriweather', 'Playfair Display', 'IBM Plex Serif']);
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 const SPACINGS: Array<[string, string]> = [['', 'Style spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double']];
+const wordCounts = new WeakMap<PMNode, number>();
 export const toolbarSynced = new Set<() => void>();
 export const fontStack = (f: string): string => `'${f.replace(/'/g, '')}', ${SERIF.has(f) ? 'Georgia, serif' : "'Inter', system-ui, sans-serif"}`;
 
@@ -49,6 +54,8 @@ export interface EditorHooks {
   changed(doc: FtxtDocument): void;
   status(words: number): void;
 }
+
+interface DeletedTab { tab: DocTab; index: number; state: EditorState | undefined; from: string; depth: number }
 
 interface Resolved { run: RunProps & Record<string, unknown>; para: ParaProps }
 
@@ -121,6 +128,11 @@ export class DocEditor {
   private readonly spacingSelect: HTMLSelectElement;
   private outlineFrame = 0;
   private readonly states = new Map<string, EditorState>();
+  private readonly knownSections = new Map<string, Section>();
+  private deletedTabs: DeletedTab[] = [];
+  private changeGroup = 1;
+  private groupOpen = false;
+  private pastedLists = false;
   activeTab = '';
   private readonly tabsList: HTMLElement;
   private painter: { marks: readonly Mark[]; para: Record<string, unknown> | null } | null = null;
@@ -214,9 +226,10 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   private keys(): ReturnType<typeof keymap>[] {
     const nextOf = (s: string): string => this.doc?.styles[s]?.next ?? 'Normal';
+    const breakKey = (cmd: Command): Command => (state, dispatch, view) => { if (!cmd(state, dispatch, view) && dispatch) toast(NO_BREAK_HERE); return true; };
     return [
       keymap({
-        'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
+        'Mod-z': this.undoLast, 'Mod-y': redo, 'Shift-Mod-z': redo,
         'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Shift-Mod-x': mark('strike'),
         'Mod-.': mark('superscript'), 'Mod-=': mark('subscript'), 'Mod-+': mark('superscript'), 'Shift-Mod-=': mark('superscript'),
         'Mod-Alt-0': setStyle('Normal'), 'Mod-Alt-1': setStyle('Heading1'), 'Mod-Alt-2': setStyle('Heading2'), 'Mod-Alt-3': setStyle('Heading3'),
@@ -224,7 +237,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
         'Mod-Alt-4': setStyle('Heading4'), 'Mod-Alt-5': setStyle('Heading5'), 'Mod-Alt-6': setStyle('Heading6'),
         'Shift-Mod-7': toggleList('number'), 'Shift-Mod-8': toggleList('bullet'), 'Shift-Mod-9': toggleList('check'),
         'Shift-Mod-l': setAlign('left'), 'Shift-Mod-e': setAlign('center'), 'Shift-Mod-r': setAlign('right'), 'Shift-Mod-j': setAlign('justify'),
-        'Mod-\\': clearFormatting, 'Mod-Enter': insertPageBreak, 'Shift-Mod-Enter': insertColumnBreak,
+        'Mod-\\': clearFormatting, 'Mod-Enter': breakKey(insertPageBreak), 'Shift-Mod-Enter': breakKey(insertColumnBreak),
         Tab: (state, dispatch, view) => {
           if (isInTable(state)) {
             if (goToNextCell(1)(state, dispatch, view)) return true;
@@ -251,7 +264,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   async load(doc: FtxtDocument): Promise<void> {
     await Promise.all([loadFonts(docFonts(doc)), JSON.stringify(doc.tabs).includes('"type":"math"') ? loadMathFonts() : Promise.resolve()]);
-    this.doc = doc;
+    this.knownSections.clear();
+    this.doc = { ...doc, sections: this.sectionsIn(doc.sections, doc.tabs) };
     setMediaDocument(doc.id);
     this.sheet.textContent = styleSheet(doc);
     this.applyGeometry();
@@ -260,6 +274,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     this.page.style.setProperty('--doc-accent', tpl?.accent ?? '#f97316');
     this.syncStyleOptions();
     this.states.clear();
+    this.deletedTabs = [];
     this.activeTab = doc.tabs[0].id;
     const state = this.makeState(0);
     this.states.set(this.activeTab, state);
@@ -279,6 +294,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
             return true;
           },
         },
+        transformPastedHTML: (html) => { const out = pastedLists(html); this.pastedLists = out !== html; return out; },
+        transformPasted: (slice, view) => { const lists = this.pastedLists; this.pastedLists = false; return pastedSlice(slice, view, lists); },
         handlePaste: (_view, e) => {
           const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
           if (!files.length) return false;
@@ -296,9 +313,12 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
         dispatchTransaction: (tr) => {
           if (!this.view) return;
           const { state: next, transactions } = this.view.state.applyTransaction(tr);
+          const parts = transactions.flatMap((t) => t.steps).filter((s) => s instanceof DocStep);
+          for (const s of parts) if (this.doc) this.doc = s.on(this.doc);
           this.view.updateState(next);
           if (this.split) this.forwardToSplit(transactions, tr);
           this.states.set(this.activeTab, next);
+          if (parts.length) this.showParts();
           this.syncToolbar();
           if (tr.docChanged) { this.emitChange(); this.scheduleOutline(); if (!tr.getMeta(pagesKey)) { if (next.doc === tr.doc) this.paginator.scheduleEdit(tr); else this.paginator.schedule(); } if (tr.getMeta('paste') || tr.getMeta('uiEvent') === 'drop') this.adoptForeignMedia(); if (!tr.getMeta('fields') && !tr.getMeta(pagesKey)) this.scheduleFields(); }
           if (tr.getMeta(findKey) || tr.docChanged) this.syncFind();
@@ -492,35 +512,59 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   updateSectionById(id: string, patch: Partial<Section> & Record<string, unknown>, settings: Record<string, unknown> = {}): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     if (this.doc.sections[0].id === id) return this.updatePage(patch, settings);
-    this.doc = { ...this.doc, sections: this.doc.sections.map((s) => (s.id === id ? ({ ...s, ...patch } as Section) : s)), settings: { ...this.doc.settings, ...settings } };
-    this.applyGeometry();
+    this.change({ ...this.doc, sections: this.doc.sections.map((s) => (s.id === id ? ({ ...s, ...patch } as Section) : s)), settings: { ...this.doc.settings, ...settings } });
     this.paginator.layoutNow();
-    this.emitChange();
     return true;
   }
 
-  insertSectionBreak(): string {
+  private change(next: FtxtDocument, tr?: Transaction): void {
+    const step = this.doc && this.view ? DocStep.between(this.doc, next) : null;
+    this.doc = step ? step.invert().on(next) : next;
+    if (step && this.view) {
+      this.view.dispatch(tr ? tr.step(step) : this.view.state.tr.step(step).setMeta(SYSTEM, true).setMeta('composition', this.groupId()));
+      return;
+    }
+    this.showParts();
+    if (tr) this.view?.dispatch(tr); else this.emitChange();
+  }
+
+  private groupId(): number {
+    if (!this.groupOpen) {
+      this.groupOpen = true;
+      this.changeGroup++;
+      window.setTimeout(() => { this.groupOpen = false; }, 0);
+    }
+    return -this.changeGroup;
+  }
+
+  private showParts(): void {
+    if (!this.doc) return;
+    const css = styleSheet(this.doc);
+    if (this.sheet.textContent !== css) this.sheet.textContent = css;
+    this.syncStyleOptions();
+    this.applyGeometry();
+    this.paginator.schedule();
+  }
+
+  insertSectionBreak(start = 'nextPage'): string {
     if (!this.view || !this.doc) throw new Error('Open a document first.');
     const from = this.sectionById(this.currentSectionId());
     const id = `sec_${Math.random().toString(36).slice(2, 12)}`;
     const copy = JSON.parse(JSON.stringify(from)) as Section;
     delete copy.pageNumberStart;
-    this.doc = { ...this.doc, sections: [...this.doc.sections, { ...copy, id, titlePage: false }] };
     const { state } = this.view;
     const after = state.selection.$from.depth ? state.selection.$from.after(1) : state.selection.from;
     const tr = state.tr.insert(after, [schema.nodes.section_break.create({ section: id }), schema.nodes.paragraph.create()]);
     tr.setSelection(TextSelection.near(tr.doc.resolve(after + 2)));
-    this.view.dispatch(tr.scrollIntoView());
+    this.change({ ...this.doc, sections: [...this.doc.sections, { ...copy, id, titlePage: false, start }] }, tr.scrollIntoView());
     return id;
   }
 
   updatePage(section: Partial<Section> & Record<string, unknown>, settings: Record<string, unknown> = {}): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     const s = { ...this.doc.sections[0], ...section } as Section;
-    this.doc = { ...this.doc, sections: [s, ...this.doc.sections.slice(1)], settings: { ...this.doc.settings, ...settings } };
-    this.applyGeometry();
+    this.change({ ...this.doc, sections: [s, ...this.doc.sections.slice(1)], settings: { ...this.doc.settings, ...settings } });
     this.paginator.layoutNow();
-    this.emitChange();
     return true;
   }
 
@@ -551,20 +595,66 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!this.view || !this.doc) throw new Error('Open a document first.');
     const p = (style: string, text: string, extra: Record<string, unknown> = {}) => schema.nodes.paragraph.create({ style, align: 'center', ...extra }, text ? schema.text(text) : null);
     const nodes = [p('Title', title || this.doc.title, { spaceBefore: 220 }), p('Subtitle', subtitle), p('Normal', byline), schema.nodes.page_break.create()];
-    this.view.dispatch(this.view.state.tr.insert(0, nodes).scrollIntoView());
-    this.updatePage({ titlePage: true });
+    const [first, ...others] = this.doc.sections;
+    this.change({ ...this.doc, sections: [{ ...first, titlePage: true }, ...others] }, this.view.state.tr.insert(0, nodes).scrollIntoView());
+    this.paginator.layoutNow();
     return true;
   }
 
   words(): number {
-    return this.view ? this.view.state.doc.textBetween(0, this.view.state.doc.content.size, ' ', ' ').split(/\s+/).filter(Boolean).length : 0;
+    let total = 0;
+    this.view?.state.doc.forEach((node) => {
+      let n = wordCounts.get(node);
+      if (n === undefined) {
+        n = node.textBetween(0, node.content.size, ' ', ' ').split(/\s+/).filter(Boolean).length;
+        wordCounts.set(node, n);
+      }
+      total += n;
+    });
+    return total;
   }
 
   current(): FtxtDocument | null {
     if (!this.doc || !this.view) return null;
     const section = this.doc.sections[0].id;
     const tabs = this.doc.tabs.map((t) => { const s = this.states.get(t.id); return s ? { ...t, body: fromPM(s.doc, section) } : t; });
-    return { ...this.doc, tabs };
+    return { ...this.doc, tabs, sections: this.sectionsIn(this.doc.sections, tabs) };
+  }
+
+  private sectionsIn(sections: Section[], tabs: DocTab[]): Section[] {
+    const named = tabs.flatMap((t) => t.body).filter((b) => b.type === 'sectionBreak').map((b) => (b as { next?: string }).next ?? '');
+    for (const s of sections) this.knownSections.set(s.id, s);
+    if (named.includes('')) return sections;
+    const kept = sections.filter((s, i) => i === 0 || named.includes(s.id));
+    const back = [...new Set(named)].filter((id) => !kept.some((s) => s.id === id)).flatMap((id) => this.knownSections.get(id) ?? []);
+    return kept.length === sections.length && !back.length ? sections : [...kept, ...back];
+  }
+
+  adoptSaved(next: FtxtDocument): void {
+    const own = this.current();
+    if (!own || !this.doc || !this.view || next.id !== own.id) return;
+    const { styles, sections, settings } = this.doc;
+    this.doc = next;
+    this.deletedTabs = this.deletedTabs.filter((d) => !next.tabs.some((t) => t.id === d.tab.id));
+    if (!next.tabs.some((t) => t.id === this.activeTab)) this.selectTab(next.tabs[0].id);
+    for (const id of [...this.states.keys()]) if (!next.tabs.some((t) => t.id === id)) this.states.delete(id);
+    next.tabs.forEach((t, i) => {
+      const mine = own.tabs.find((x) => x.id === t.id);
+      if (!mine || !this.states.has(t.id) || alike(mine.body, t.body)) return;
+      if (t.id !== this.activeTab) { this.states.delete(t.id); return; }
+      const cur = this.view!.state.doc;
+      const fresh = toPM(next, i);
+      const start = cur.content.findDiffStart(fresh.content);
+      const end = cur.content.findDiffEnd(fresh.content);
+      if (start === null || !end) return;
+      const over = Math.max(0, start - Math.min(end.a, end.b));
+      this.view!.dispatch(this.view!.state.tr.replace(start, end.a + over, fresh.slice(start, end.b + over)).setMeta('addToHistory', false).setMeta('ftxt-system', true));
+    });
+    if (!alike(styles, next.styles)) { this.sheet.textContent = styleSheet(this.doc); this.syncStyleOptions(); }
+    if (!alike(sections, next.sections) || !alike(settings, next.settings)) { this.applyGeometry(); this.paginator.layoutNow(); }
+    this.renderTabs();
+    this.syncToolbar();
+    for (const fn of EXT_ADOPTED) fn();
   }
 
   private makeState(index: number): EditorState {
@@ -618,12 +708,44 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   deleteTab(id: string): boolean {
     if (!this.doc) throw new Error('Open a document first.');
     if (this.doc.tabs.length < 2) throw new Error('A document keeps at least one tab.');
+    const index = this.doc.tabs.findIndex((t) => t.id === id);
+    const tab = this.current()?.tabs[index];
+    if (!tab) throw new Error(`No tab has the id ${id}.`);
     const rest = this.doc.tabs.filter((t) => t.id !== id);
     if (id === this.activeTab) this.selectTab(rest[0].id);
-    this.doc = { ...this.doc, tabs: rest };
+    const gone: DeletedTab = { tab, index, state: this.states.get(id), from: this.activeTab, depth: this.view ? undoDepth(this.view.state) : 0 };
+    this.deletedTabs.push(gone);
+    this.doc = { ...this.doc, tabs: this.doc.tabs.filter((t) => t.id !== id) };
     this.states.delete(id);
     this.renderTabs();
     this.emitChange();
+    undoToast(`Deleted the tab "${tab.title}".`, () => this.restoreTab(gone));
+    return true;
+  }
+
+  private restoreTab(gone: DeletedTab): void {
+    if (!this.doc || !this.deletedTabs.includes(gone)) return;
+    this.deletedTabs = this.deletedTabs.filter((t) => t !== gone);
+    const tabs = [...this.doc.tabs];
+    tabs.splice(gone.index, 0, gone.tab);
+    this.doc = { ...this.doc, tabs };
+    if (gone.state) this.states.set(gone.tab.id, gone.state);
+    this.selectTab(gone.tab.id);
+    this.emitChange();
+  }
+
+  askDeleteTab(id: string): boolean {
+    const tab = this.current()?.tabs.find((t) => t.id === id);
+    if (!tab) throw new Error(`No tab has the id ${id}.`);
+    if ((this.doc?.tabs.length ?? 0) < 2) throw new Error('A document keeps at least one tab.');
+    const n = tab.body.filter((b) => b.type !== 'paragraph' || (b.content?.length ?? 0) > 0).length;
+    const d = new Dialog('Delete tab', 440);
+    const note = el('<p class="ft-note"></p>');
+    setText(note, `Delete "${tab.title}" and everything in it (${n === 1 ? '1 paragraph or object' : `${n} paragraphs and objects`})? Undo brings the tab back until you close the document.`);
+    d.body.appendChild(note);
+    const cancel = d.button('Cancel', 'ghost', () => d.close());
+    d.button('Delete tab', 'primary', () => { d.close(); this.deleteTab(id); });
+    d.open(cancel);
     return true;
   }
 
@@ -634,7 +756,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const input = el<HTMLInputElement>('<input class="ft-input" type="text" spellcheck="false">');
     input.value = tab.title;
     d.field('Name', input);
-    if ((this.doc?.tabs.length ?? 0) > 1) d.button('Delete tab', 'ghost', () => { d.close(); this.deleteTab(id); });
+    if ((this.doc?.tabs.length ?? 0) > 1) d.button('Delete tab', 'ghost', () => { d.close(); this.askDeleteTab(id); });
     d.button('Cancel', 'ghost', () => d.close());
     const ok = (): void => { d.close(); if (input.value.trim()) this.renameTab(id, input.value); };
     d.button('Rename', 'primary', ok);
@@ -668,12 +790,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
 
   setStyles(styles: Record<string, Style>): void {
     if (!this.doc) throw new Error('Open a document first.');
-    this.doc = { ...this.doc, styles };
-    this.sheet.textContent = styleSheet(this.doc);
-    this.syncStyleOptions();
-    this.syncToolbar();
-    this.paginator.schedule();
-    this.emitChange();
+    this.change({ ...this.doc, styles });
   }
 
   async applyStyleSet(id: string): Promise<string> {
@@ -751,8 +868,9 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   }
 
   private emitChange(): void {
+    const was = this.doc?.sections;
     const doc = this.current();
-    if (doc) { this.doc = doc; this.hooks.changed(doc); this.hooks.status(this.words()); }
+    if (doc) { this.doc = doc; if (doc.sections !== was) { this.applyGeometry(); this.paginator.schedule(); } this.hooks.changed(doc); this.hooks.status(this.words()); }
   }
 
   run(cmd: Command): boolean {
@@ -767,7 +885,14 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     return ok;
   }
 
-  undo(): boolean { return this.run(undo); }
+  private readonly undoLast: Command = (state, dispatch, view) => {
+    const last = this.deletedTabs[this.deletedTabs.length - 1];
+    if (!last || state !== this.view?.state || last.from !== this.activeTab || last.depth !== undoDepth(state)) return undo(state, dispatch, view);
+    if (dispatch) this.restoreTab(last);
+    return true;
+  };
+
+  undo(): boolean { return this.run(this.undoLast); }
   redo(): boolean { return this.run(redo); }
   setMark(name: string, attrs: Record<string, unknown> | null): boolean { return this.run(setMarkValue(schema.marks[name], attrs)); }
   toggle(name: string): boolean { return this.run(mark(name)); }
@@ -780,8 +905,12 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   indent(d: 1 | -1): boolean { return this.run(shiftIndent(d)); }
   spacing(v: number | null): boolean { return this.run(setLineSpacing(v)); }
   clear(): boolean { return this.run(clearFormatting); }
-  pageBreak(): boolean { return this.run(insertPageBreak); }
-  columnBreak(): boolean { return this.run(insertColumnBreak); }
+  pageBreak(): boolean { return this.insertBreak(insertPageBreak); }
+  columnBreak(): boolean { return this.insertBreak(insertColumnBreak); }
+  private insertBreak(cmd: Command): boolean {
+    if (!this.run(cmd)) throw new Error(NO_BREAK_HERE);
+    return true;
+  }
   insertText(text: string): boolean {
     return this.run((state, dispatch) => {
       if (!text) return false;
@@ -938,7 +1067,7 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
   private splitState(): EditorState {
     const mv = this.view!;
     const viaMain = (cmd: Command): Command => () => cmd(mv.state, mv.dispatch);
-    return EditorState.create({ doc: mv.state.doc, plugins: [keymap({ 'Mod-z': viaMain(undo), 'Mod-y': viaMain(redo), 'Shift-Mod-z': viaMain(redo), 'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Mod-Alt-s': () => { this.toggleSplit(); return true; } }), keymap(baseKeymap), dropCursor(), gapCursor(), ...tablePlugins()] });
+    return EditorState.create({ doc: mv.state.doc, plugins: [keymap({ 'Mod-z': viaMain(this.undoLast), 'Mod-y': viaMain(redo), 'Shift-Mod-z': viaMain(redo), 'Mod-b': mark('bold'), 'Mod-i': mark('italic'), 'Mod-u': mark('underline'), 'Mod-Alt-s': () => { this.toggleSplit(); return true; } }), keymap(baseKeymap), dropCursor(), gapCursor(), ...tablePlugins()] });
   }
 
   private reseedSplit(): void {
@@ -1044,7 +1173,8 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (!this.view) return;
     const s = findKey.getState(this.view.state);
     if (!s || !s.matches.length) return;
-    const current = (s.current + d + s.matches.length) % s.matches.length;
+    const from = s.ended ? (d > 0 ? -1 : 0) : s.current;
+    const current = (from + d + s.matches.length) % s.matches.length;
     const m = s.matches[current];
     this.view.dispatch(this.view.state.tr.setMeta(findKey, { current }).setSelection(TextSelection.create(this.view.state.doc, m.from, m.to)).scrollIntoView());
   }
@@ -1054,19 +1184,31 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     if (query !== undefined) this.view.dispatch(this.view.state.tr.setMeta(findKey, { query, regex: !!opts?.regex, caseSensitive: !!opts?.caseSensitive, current: 0 }));
     const s = findKey.getState(this.view.state);
     if (!s || !s.matches.length) return 0;
+    if (!all && s.ended) { toast('No more matches. Next starts again at the top.'); return 0; }
     const f = this.findInputs();
     const withText = replacement ?? f.r.value;
-    const list = all ? s.matches : [s.matches[Math.max(0, s.current)]];
-    const re = s.regex ? new RegExp(s.query, s.caseSensitive ? '' : 'i') : null;
-    const tr = this.view.state.tr;
+    const { doc, tr } = this.view.state;
+    const every = all && s.capped ? findMatches(doc, s.query, s.regex, s.caseSensitive, Infinity).matches : s.matches;
+    const list = all ? every : [s.matches[Math.max(0, s.current)]];
+    let done = 0;
     for (const m of [...list].reverse()) {
-      const found = this.view.state.doc.textBetween(m.from, m.to);
-      const text = re ? found.replace(re, withText) : withText;
-      const marks = this.view.state.doc.resolve(m.from).marksAcross(this.view.state.doc.resolve(m.to)) ?? [];
+      const $from = doc.resolve(m.from);
+      const text = s.regex ? expandMatch(withText, m.hit, !!$from.parent.type.spec.code) : withText;
+      if (!all) tr.setMeta(findKey, { after: m.from + text.length });
+      if (text === m.hit[0]) continue;
+      const marks = $from.marksAcross(doc.resolve(m.to)) ?? [];
       if (text) tr.replaceWith(m.from, m.to, schema.text(text, marks)); else tr.delete(m.from, m.to);
+      done++;
     }
     this.view.dispatch(tr.scrollIntoView());
-    return list.length;
+    if (!all) this.showMatch();
+    return done;
+  }
+
+  private showMatch(): void {
+    const s = this.view ? findKey.getState(this.view.state) : undefined;
+    const m = s?.matches[s.current];
+    if (this.view && s && m && !s.ended) this.view.dispatch(this.view.state.tr.setSelection(TextSelection.create(this.view.state.doc, m.from, m.to)).scrollIntoView());
   }
 
   private syncFind(): void {
@@ -1074,6 +1216,6 @@ ${TB('view.focus', 'focus', 'Focus mode (Esc leaves)')}${TB('layout.pageSetup', 
     const s = findKey.getState(this.view.state);
     const count = this.findBox.querySelector('.ft-find-count') as HTMLElement;
     if (!s || !s.query) { setText(count, ''); return; }
-    setText(count, s.error ? 'Invalid pattern' : s.matches.length ? `${s.current + 1} of ${s.matches.length}` : 'No results');
+    setText(count, s.error ? 'Invalid pattern' : s.ended ? 'No more' : s.matches.length ? `${s.current + 1} of ${s.matches.length}${s.capped ? '+' : ''}` : 'No results');
   }
 }

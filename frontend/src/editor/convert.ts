@@ -5,6 +5,7 @@ import { BORDER_SIDES, BORDER_STYLES, type CellBorders, type ListFmt, chipLabel,
 import { BLOCK_BY_NODE, BLOCK_BY_TYPE, INLINE_BY_NODE, INLINE_BY_TYPE, MARK_BY_KEY, MARK_BY_NAME } from './ext/codecs';
 import { EXT_PARA } from './ext/specs';
 
+const REVIEW_MARKS = ['comment', 'ins', 'del'] as const;
 const FLAG_MARKS = ['bold', 'italic', 'strike', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'code'] as const;
 const PROPS = ['align', 'indent', 'indentRight', 'indentFirst', 'spaceBefore', 'spaceAfter', 'lineSpacing', 'keepNext', 'keepLines', 'widowControl', 'border', 'shading', 'tabs', 'collapsed'] as const;
 const PIC_KEYS = ['media', 'alt', 'width', 'height', 'crop', 'rotate', 'brightness', 'contrast', 'saturation', 'transparency', 'wrap', 'side', 'x', 'y', 'border', 'borderWidth', 'radius', 'shadow', 'relative'] as const;
@@ -35,10 +36,23 @@ function marksFrom(m: Record<string, unknown> | undefined): Mark[] {
   return out;
 }
 
+function reviewed(node: PMNode, marks: Record<string, unknown> | undefined): PMNode {
+  if (!marks) return node;
+  const review = REVIEW_MARKS.flatMap((k) => (marks[k] ? MARK_BY_KEY[k].toPM(marks[k], schema) ?? [] : []));
+  return review.length ? node.mark(review.reduce((set, m) => m.addToSet(set), node.marks as readonly Mark[])) : node;
+}
+
+function withReview(run: Record<string, unknown>, node: PMNode): Record<string, unknown> {
+  if (node.isText) return run;
+  const review = Object.fromEntries(node.marks.filter((m) => (REVIEW_MARKS as readonly string[]).includes(m.type.name)).map((m) => [m.type.name, MARK_BY_NAME[m.type.name][1].fromPM(m)]));
+  return Object.keys(review).length ? { ...run, marks: { ...(run.marks as Record<string, unknown> | undefined), ...review } } : run;
+}
+
 function inlineNodes(content: TextRun[] | undefined): PMNode[] {
   const out: PMNode[] = [];
   for (const r of content ?? []) {
     const run = r as unknown as { type: string; text: string; marks?: Record<string, unknown> };
+    const at = out.length;
     if (run.type === 'break') out.push(schema.nodes.hard_break.create());
     else if (run.type === 'tab') out.push(schema.nodes.tab.create());
     else if (run.type === 'chip') {
@@ -70,6 +84,7 @@ function inlineNodes(content: TextRun[] | undefined): PMNode[] {
       if (n) out.push(n);
     }
     else if (run.type === 'text' && run.text) out.push(schema.text(run.text, marksFrom(run.marks)));
+    if (run.type !== 'text' && out.length > at) out[at] = reviewed(out[at], run.marks);
   }
   return out;
 }
@@ -85,7 +100,12 @@ function cleanBorders(b: unknown): CellBorders | null {
   }
   return Object.keys(out).length ? out : null;
 }
-interface FtxtTable { id?: string; look?: string; style?: string; repeatHeader?: boolean; rowSplit?: boolean; align?: string; columns?: number[]; cellMargins?: { top: number; right: number; bottom: number; left: number }; rows?: Array<{ height?: number; repeat?: boolean; cells?: FtxtCell[] }> }
+interface FtxtTable { id?: string; look?: string; style?: string; repeatHeader?: boolean; rowSplit?: boolean; align?: string; columns?: number[]; cellMargins?: { top: number; right: number; bottom: number; left: number }; rows?: Array<{ height?: number; repeat?: boolean; rvIns?: unknown; rvDel?: unknown; cells?: FtxtCell[] }> }
+
+function cleanStamp(v: unknown): { id: string; author: string; time: number } | null {
+  const s = v as Record<string, unknown> | null | undefined;
+  return s && typeof s === 'object' && s.id ? { id: String(s.id), author: String(s.author ?? ''), time: Number(s.time) || 0 } : null;
+}
 
 const PX = 96 / 72;
 
@@ -108,7 +128,7 @@ function tableToPM(t: FtxtTable): PMNode | null {
       col += span;
     }
     for (let k = 0; k < taken.length; k++) if (taken[k]) taken[k]--;
-    if (cells.length) rows.push(schema.nodes.table_row.create({ height: Number(r.height) > 0 ? Number(r.height) : 0, repeat: r.repeat === true }, cells));
+    if (cells.length) rows.push(schema.nodes.table_row.create({ height: Number(r.height) > 0 ? Number(r.height) : 0, repeat: r.repeat === true, rvIns: cleanStamp(r.rvIns), rvDel: cleanStamp(r.rvDel) }, cells));
   }
   if (!rows.length) return null;
   return schema.nodes.table.create({ id: t.id || newId('t_'), look: t.look || 'grid', repeatHeader: !!t.repeatHeader, rowSplit: t.rowSplit !== false, align: t.align || '', tstyle: typeof t.style === 'string' ? t.style : '', cellMargins: t.cellMargins ?? null }, rows);
@@ -249,7 +269,7 @@ function tableFromPM(node: PMNode, section: string): Record<string, unknown> {
       if (cell.attrs.borders) c.borders = cell.attrs.borders as CellBorders;
       cells.push(c);
     });
-    rows.push({ ...(row.attrs.height ? { height: row.attrs.height } : {}), ...(row.attrs.repeat ? { repeat: true } : {}), cells });
+    rows.push({ ...(row.attrs.height ? { height: row.attrs.height } : {}), ...(row.attrs.repeat ? { repeat: true } : {}), ...(row.attrs.rvIns ? { rvIns: row.attrs.rvIns } : {}), ...(row.attrs.rvDel ? { rvDel: row.attrs.rvDel } : {}), cells });
   });
   const a = node.attrs;
   const out: Record<string, unknown> = { type: 'table', id: a.id || newId('t_'), look: a.look || 'grid', columns, rows };
@@ -261,9 +281,24 @@ function tableFromPM(node: PMNode, section: string): Record<string, unknown> {
   return out;
 }
 
+const converted = new WeakMap<PMNode, { section: string; block: Block }>();
+
 export function fromPM(pm: PMNode, section: string): Block[] {
   const out: Block[] = [];
   pm.forEach((node) => {
+    let kept = converted.get(node);
+    if (kept?.section !== section) {
+      kept = { section, block: blocksOf([node], section)[0] };
+      converted.set(node, kept);
+    }
+    out.push(kept.block);
+  });
+  return out;
+}
+
+function blocksOf(nodes: PMNode[], section: string): Block[] {
+  const out: Block[] = [];
+  nodes.forEach((node) => {
     const ext = BLOCK_BY_NODE[node.type.name];
     if (ext) { out.push({ type: ext[0], ...ext[1].fromPM(node, section) } as unknown as Block); return; }
     if (node.type.name === 'table') { out.push(tableFromPM(node, section) as unknown as Block); return; }
@@ -312,7 +347,7 @@ export function fromPM(pm: PMNode, section: string): Block[] {
     }
     if (Object.keys(props).length) block.props = props;
     if (a.list) block.list = { kind: a.list, level: a.level, ...(a.list === 'check' ? { checked: a.checked } : {}), ...(a.list !== 'check' && a.listFmt ? (a.listFmt as ListFmt) : {}) };
-    node.forEach((child) => (block.content as unknown[]).push(runFrom(child)));
+    node.forEach((child) => (block.content as unknown[]).push(withReview(runFrom(child), child)));
     out.push(block as unknown as Block);
   });
   return out;

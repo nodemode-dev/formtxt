@@ -87,13 +87,16 @@ class Reader:
             if "footnotes" in (ol.get("class") or "").split():
                 for li in ol.findall("li"):
                     if li.get("id"):
-                        self.notes[li.get("id")] = re.sub(r"\s*Back\s*$", "","".join(li.itertext()).strip())
+                        for x in li.iter("p", "br", "div", "li"):
+                            x.text, x.tail = " " + (x.text or ""), " " + (x.tail or "")
+                        self.notes[li.get("id")] = re.sub(r"\s*Back\s*$", "", re.sub(r"[ \t\r\n]+", " ", "".join(li.itertext())).strip())
                 prev = ol.getprevious()
                 if prev is not None and prev.tag == "hr":
                     prev.getparent().remove(prev)
                 ol.getparent().remove(ol)
         self.note_count = 0
         blocks = self.container(body)
+        common.settle_starts(blocks)
         doc["tabs"][0]["body"] = blocks or doc["tabs"][0]["body"]
         return doc, self.b.media
 
@@ -284,9 +287,13 @@ class Reader:
         props: dict = {}
         _, base = common.resolved(self.styles, style)
         ta = css.get("text-align")
-        if ta in ("left", "center", "right", "justify") and ta != base.get("align", "left"):
+        rtl = next((a.get("dir") for a in (el, *el.iterancestors()) if a.get("dir")), css.get("direction") or "").lower() == "rtl"
+        if rtl:
+            props["dir"] = "rtl"
+        if ta in ("left", "center", "right", "justify") and ta != (common.rtl_align({}, base) if rtl else base.get("align", "left")):
             props["align"] = ta
-        for key, name, base_key in (("margin-left", "indent", "indentLeft"), ("margin-right", "indentRight", "indentRight"), ("margin-top", "spaceBefore", "spaceBefore"),
+        start, end = ("margin-right", "margin-left") if rtl else ("margin-left", "margin-right")
+        for key, name, base_key in ((start, "indent", "indentLeft"), (end, "indentRight", "indentRight"), ("margin-top", "spaceBefore", "spaceBefore"),
                                     ("margin-bottom", "spaceAfter", "spaceAfter"), ("text-indent", "indentFirst", "indentFirst")):
             v = length_pt(css.get(key))
             if v is not None and abs(v - float(base.get(base_key) or 0)) > 0.05:
@@ -416,8 +423,8 @@ class Reader:
                 lst = {"kind": "check", "level": min(level, 8), "checked": checked == "1"}
             elif ordered:
                 lst["format"] = fmt
-                if counter == 1 and start_attr and start_attr.isdigit() and int(start_attr) != 1:
-                    lst["start"] = int(start_attr)
+                if counter == 1:
+                    lst["start"] = int(start_attr) if start_attr and start_attr.isdigit() else 1
                 if li.get("value", "").isdigit():
                     lst["start"] = int(li.get("value"))
             style = self.style_for(li, "Normal")

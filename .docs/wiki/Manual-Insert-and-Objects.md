@@ -6,7 +6,7 @@ Everything you can put in a document is in the Insert menu and the Insert tab. S
 
 | Item | What it does |
 |---|---|
-| Break | Page break (Ctrl Enter), Column break (Ctrl Shift Enter), Section Break (Next Page, Continuous, Even Page, Odd Page) |
+| Break | Page break (Ctrl Enter), Column break (Ctrl Shift Enter), Section Break (Next Page, Continuous, Even Page, Odd Page). A page or column break cannot go inside a table, a component or a form control |
 | Page Number | Top or Bottom, Left, Centre or Right; Page numbers in footer; Restart at 1 |
 | Header and footer, Cover page | Edit the header and footer; add a cover page |
 | Picture | Pictures from files (or paste or drop one) |
@@ -28,7 +28,7 @@ Everything you can put in a document is in the Insert menu and the Insert tab. S
 | Content Controls | Plain Text, Rich Text, Check Box, Date Picker, Drop-Down List, with their settings |
 | Field..., Variable, Placeholder | Fields such as page numbers and dates (F9 updates them), document variables, placeholders |
 | Building Block..., Save as building block, Components | Reusable pieces of content |
-| Add tab, Rename tab, Delete tab | Document tabs: several pages of content in one document, listed at the side |
+| Add tab, Rename tab, Delete tab | Document tabs: several pages of content in one document, listed at the side. Delete tab asks first, and Undo (Ctrl Z) brings the tab and its text back until you close the document |
 
 ## Tables
 

@@ -9,9 +9,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 
 from app.services import package
-from app.services.package import MIMETYPE, prune, referenced
+from app.services.package import MIMETYPE, TooLarge, prune, referenced, title_in
 
-__all__ = ["MIMETYPE", "prune", "referenced", "pack", "unpack", "Locked"]
+__all__ = ["MIMETYPE", "TooLarge", "prune", "referenced", "title_in", "pack", "unpack", "Locked"]
 MAGIC = b"FTXTENC1"
 ITERATIONS = 600_000
 _keys: dict[str, tuple[bytes, bytes, int]] = {}

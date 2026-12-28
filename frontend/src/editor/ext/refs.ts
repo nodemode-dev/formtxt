@@ -76,7 +76,7 @@ export function register(reg: CommandRegistry, ed: DocEditor): void {
           const x = t.closest<HTMLElement>('.ft-xref');
           if (x && mod) { e.preventDefault(); go(view, jumpTarget(x.dataset.kind ?? '', x.dataset.target ?? '')); return true; }
           const chip = t.closest<HTMLAnchorElement>('a.ft-linkchip');
-          if (chip) { e.preventDefault(); if (mod) window.open(chip.href, '_blank', 'noopener'); return !!mod; }
+          if (chip) { e.preventDefault(); if (mod && chip.href) window.open(chip.href, '_blank', 'noopener'); return !!mod; }
           const a = t.closest<HTMLAnchorElement>('a[href^="#"]');
           if (a) { e.preventDefault(); if (mod) go(view, (a.getAttribute('href') ?? '').slice(1)); return !!mod; }
           return false;

@@ -75,6 +75,9 @@
 .ft-card-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0 4px; }
 .ft-card-name { overflow: hidden; font-size: var(--ft-13); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .ft-card-meta { overflow: hidden; color: var(--text-muted); font-size: var(--ft-12); text-overflow: ellipsis; white-space: nowrap; }
+.ft-card.is-unreadable .ft-card-name, .ft-card.is-unreadable .ft-card-preview { opacity: 0.5; }
+.ft-card.is-unreadable .ft-card-preview > img { visibility: hidden; }
+.ft-card.is-unreadable .ft-card-meta { white-space: normal; }
 .ft-card-more { position: absolute; top: 12px; right: 12px; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text-primary); opacity: 0; }
 .ft-card:hover .ft-card-more, .ft-card:focus-within .ft-card-more { opacity: 1; }
 .ft-home-confirm { position: sticky; top: 0; z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--danger); border-radius: var(--radius-md); background: var(--bg-secondary); font-size: var(--ft-13); }

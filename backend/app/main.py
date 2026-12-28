@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core import agent_key, config, window_key
@@ -16,6 +17,8 @@ from app.routers import blocks, commands, data, documents, formula, live, mcp, s
 from app.routers import ai, collab, exchange, formslot, objects, printing, proofing, refs, reports, review, versions
 from app.routers import claude_code, terminal
 from app.services import agents as _agents, claude_code as _claude_service, formslot as _formslot_service, terminal as _terminal_service
+from app.services.model import InvalidDocument
+from app.services.package import TooLarge
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -58,6 +61,13 @@ app = FastAPI(title=config.APP_TITLE, version=config.VERSION, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(WindowKeyGuard, tab_token=lambda headers: _agents.is_inapp(headers.get(_agents.INAPP_HEADER)))
 app.add_middleware(LocalGuard, origins=config.cors_origins())
+
+
+@app.exception_handler(InvalidDocument)
+def _invalid_document(_request, exc: InvalidDocument) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, 413 if isinstance(exc, TooLarge) else 422)
+
+
 app.include_router(system.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
 app.include_router(templates.router, prefix="/api")

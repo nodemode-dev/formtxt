@@ -3,6 +3,7 @@ import type { EditorState, Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { joinBackward, joinForward, selectNodeBackward, selectNodeForward } from 'prosemirror-commands';
 import type { Mark, Node as PMNode } from 'prosemirror-model';
+import { TableMap, type TableRect, removeRow } from 'prosemirror-tables';
 import { AddMarkStep, AttrStep, Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
 import { schema } from '../../schema';
 import { type Mode, type Range, allComments, commentRanges, ed, me, newId, nowSec, notify, sameName, view } from './core';
@@ -58,13 +59,14 @@ export function setMode(next: Mode): Mode {
   return mode;
 }
 
-type ChangeKind = 'ins' | 'del' | 'fmt' | 'split' | 'join' | 'pfmt';
+type ChangeKind = 'ins' | 'del' | 'fmt' | 'split' | 'join' | 'pfmt' | 'rowIns' | 'rowDel';
 type Op = { op: string; mark: string; attrs: Record<string, unknown> };
 type Stamp = { id: string; author: string; time: number };
 type PFmt = Stamp & { old: Record<string, unknown> };
-export interface Change { key: string; id: string; kind: ChangeKind; author: string; time: number; ranges: Range[]; text: string; ops?: Op[]; para?: number }
+export interface Change { key: string; id: string; kind: ChangeKind; author: string; time: number; ranges: Range[]; text: string; ops?: Op[]; para?: number; row?: boolean }
 
-export const KIND_LABEL: Record<ChangeKind, string> = { ins: 'inserted', del: 'deleted', fmt: 'formatted', split: 'new paragraph', join: 'joined paragraphs', pfmt: 'paragraph formatting' };
+export const KIND_LABEL: Record<ChangeKind, string> = { ins: 'inserted', del: 'deleted', fmt: 'formatted', split: 'new paragraph', join: 'joined paragraphs', pfmt: 'paragraph formatting', rowIns: 'inserted a table row', rowDel: 'deleted a table row' };
+const ROW_ATTR = { rowIns: 'rvIns', rowDel: 'rvDel' } as const;
 
 const PARA_KEYS = ['style', 'align', 'indent', 'indentRight', 'indentFirst', 'keepNext', 'keepLines', 'widowControl', 'border', 'shading', 'tabs', 'spaceBefore', 'spaceAfter', 'lineSpacing', 'list', 'level', 'checked', 'listFmt', 'dir', 'noHyphen', 'dropCap'];
 const PARA_LABEL: Record<string, string> = { style: 'style', align: 'alignment', indent: 'indent', indentRight: 'right indent', indentFirst: 'first line indent', keepNext: 'keep with next', keepLines: 'keep lines together', widowControl: 'widow control', border: 'border', shading: 'shading', tabs: 'tab stops', spaceBefore: 'space before', spaceAfter: 'space after', lineSpacing: 'line spacing', list: 'list', level: 'list level', checked: 'checked', listFmt: 'list format', dir: 'direction', noHyphen: 'hyphenation', dropCap: 'drop cap' };
@@ -90,6 +92,17 @@ export function collectChanges(doc: PMNode): Change[] {
         map.set(`pfmt:${pf.id}`, { key: `pfmt:${pf.id}`, id: pf.id, kind: 'pfmt', author: String(pf.author ?? ''), time: Number(pf.time ?? 0), ranges: [{ ...inner }], para: pos, text: keys.join(', ') || 'Paragraph' });
       }
     }
+    if (node.type === schema.nodes.table_row) {
+      for (const kind of ['rowIns', 'rowDel'] as const) {
+        const a = node.attrs[ROW_ATTR[kind]] as Stamp | null;
+        if (!a?.id) continue;
+        const key = `${kind}:${a.id}`;
+        const words = node.textBetween(0, node.content.size, ' ', ' ').trim();
+        const c = map.get(key);
+        if (c) { c.ranges.push({ from: pos, to: pos + node.nodeSize }); if (words) c.text += c.text ? ` / ${words}` : words; }
+        else map.set(key, { key, id: a.id, kind, author: String(a.author ?? ''), time: Number(a.time ?? 0), ranges: [{ from: pos, to: pos + node.nodeSize }], row: true, text: words });
+      }
+    }
     if (!node.isInline) return true;
     for (const fm of node.marks.filter((m) => m.type === schema.marks.fmt)) {
       const key = `fmt:${fm.attrs.id}:${pos}`;
@@ -108,9 +121,9 @@ export function collectChanges(doc: PMNode): Change[] {
       const last = c.ranges[c.ranges.length - 1];
       const end = pos + node.nodeSize;
       if (last && last.to === pos) last.to = end; else c.ranges.push({ from: pos, to: end });
-      c.text += node.isText ? node.text ?? '' : '￼';
+      c.text += node.isText ? node.text ?? '' : node.textContent || '￼';
     }
-    return false;
+    return !node.isLeaf;
   });
   return [...map.values()].sort((a, b) => a.ranges[0].from - b.ranges[0].from);
 }
@@ -170,22 +183,87 @@ function trackParaAttrs(fix: Transaction, pos: number, before: Record<string, un
   if (!same(next, prev)) fix.setNodeMarkup(pos, undefined, { ...node.attrs, rvFmt: next });
 }
 
+function isMyRow(row: PMNode): boolean {
+  const s = row.attrs.rvIns as Stamp | null;
+  return !!s && sameName(String(s.author), who());
+}
+
+function markRowsGone(fix: Transaction, from: number, to: number): void {
+  const stamp: Stamp = { id: newId('r_'), author: who(), time: nowSec() };
+  fix.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type !== schema.nodes.table_row || pos < from || pos + node.nodeSize > to) return !node.isInline;
+    if (!node.attrs.rvDel && !isMyRow(node)) fix.setNodeAttribute(pos, 'rvDel', stamp);
+    return false;
+  });
+}
+
+function rowsCut(items: Item[]): Array<{ from: number; to: number }> | null {
+  const cuts: Array<{ from: number; to: number }> = [];
+  const places: number[] = [];
+  let back: Mapping['maps'] = [];
+  const doc = items[0].before;
+  let table = -1;
+  for (const it of items) {
+    const undo = new Mapping(back);
+    const s = it.step as unknown as { from?: number; to?: number; pos?: number };
+    places.push(undo.map(s.from ?? s.pos ?? 0));
+    if (it.step instanceof ReplaceStep) {
+      const { from = 0, to = 0 } = s;
+      const $from = it.before.resolve(from);
+      const cell = it.step.slice.content.firstChild?.type;
+      if (!it.step.slice.size && to > from && $from.parent.type === schema.nodes.table && $from.sameParent(it.before.resolve(to))) {
+        const at = undo.map($from.start());
+        if (table >= 0 && table !== at) return null;
+        table = at;
+        cuts.push({ from: undo.map(from, 1), to: undo.map(to, -1) });
+      } else if (!it.raw && cell !== schema.nodes.table_cell && cell !== schema.nodes.table_header) return null;
+    }
+    back = [it.step.getMap().invert(), ...back];
+  }
+  if (!cuts.length) return null;
+  const end = table + doc.resolve(table).parent.content.size;
+  if (places.some((p) => p < table || p > end)) return null;
+  const all = cuts.flatMap((c) => { const rows: PMNode[] = []; doc.nodesBetween(c.from, c.to, (n, pos) => { if (n.type === schema.nodes.table_row && pos >= c.from) rows.push(n); return n.type !== schema.nodes.table_row; }); return rows; });
+  return all.length && all.every(isMyRow) ? null : cuts;
+}
+
 function markGone(fix: Transaction, from: number, to: number): number {
   const name = who();
-  const segs: Array<{ from: number; to: number; own: boolean; del: boolean }> = [];
+  const segs: Array<{ from: number; to: number; own: boolean; del: boolean; holder: boolean }> = [];
   const blocks: Array<{ from: number; to: number }> = [];
-  fix.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.isInline) { segs.push({ from: Math.max(pos, from), to: Math.min(pos + node.nodeSize, to), own: isMine(node), del: !!markOf(node, 'del') }); return false; }
-    if (node.isLeaf && node.isBlock && pos >= from && pos + node.nodeSize <= to) { blocks.push({ from: pos, to: pos + node.nodeSize }); return false; }
+  const rows: Array<{ from: number; to: number; table: number; count: number }> = [];
+  fix.doc.nodesBetween(from, to, (node, pos, parent) => {
+    const whole = pos >= from && pos + node.nodeSize <= to;
+    if (node.isInline) {
+      if (!node.isLeaf && !whole) return true;
+      segs.push({ from: Math.max(pos, from), to: Math.min(pos + node.nodeSize, to), own: isMine(node), del: !!markOf(node, 'del'), holder: !node.isLeaf });
+      return false;
+    }
+    if (node.type === schema.nodes.table_row && whole) {
+      if (isMyRow(node)) rows.push({ from: pos, to: pos + node.nodeSize, table: fix.doc.resolve(pos).start() - 1, count: parent?.childCount ?? 0 });
+      return false;
+    }
+    if (node.isLeaf && node.isBlock && whole) { blocks.push({ from: pos, to: pos + node.nodeSize }); return false; }
     return true;
   });
   const attrs = attrsFor(fix.doc, from, to, 'del');
-  for (const s of segs) if (!s.own && !s.del) fix.addMark(s.from, s.to, schema.marks.del.create(attrs));
+  for (const s of segs) {
+    if (s.own || s.del) continue;
+    if (s.holder) fix.addNodeMark(s.from, schema.marks.del.create(attrs)); else fix.addMark(s.from, s.to, schema.marks.del.create(attrs));
+  }
+  markRowsGone(fix, from, to);
+  for (const r of rows) {
+    const same = rows.filter((x) => x.table === r.table);
+    const table = fix.doc.nodeAt(r.table);
+    if (same.length < r.count || !table) blocks.push(r);
+    else if (same[0] === r) blocks.push({ from: r.table, to: r.table + table.nodeSize });
+  }
   const dead = [...segs.filter((s) => s.own), ...blocks].sort((a, b) => b.from - a.from);
   let end = to;
   for (const d of dead) { fix.delete(d.from, d.to); end -= d.to - d.from; }
   const ends: number[] = [];
   fix.doc.nodesBetween(from, Math.max(from, end), (node, pos) => {
+    if (node.type === schema.nodes.table_row && pos >= from && pos + node.nodeSize <= end) return false;
     if (node.type === schema.nodes.paragraph) { const e = pos + node.nodeSize; if (e > from && e <= end) ends.push(e); return false; }
     return true;
   });
@@ -211,8 +289,20 @@ function markAdded(fix: Transaction, from: number, to: number): void {
   fix.removeMark(from, to, schema.marks.fmt);
   fix.addMark(from, to, schema.marks.ins.create(a));
   const born: number[] = [];
+  const stamp: Stamp = { id: newId('r_'), author: who(), time: nowSec() };
   fix.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type === schema.nodes.paragraph) { if (pos >= from && pos < to) born.push(pos); return false; }
+    const whole = pos >= from && pos + node.nodeSize <= to;
+    if (node.type === schema.nodes.table_row && whole) {
+      fix.removeMark(pos, pos + node.nodeSize, schema.marks.ins);
+      fix.setNodeAttribute(pos, 'rvIns', stamp).setNodeAttribute(pos, 'rvDel', null);
+      return false;
+    }
+    if (node.isInline && !node.isLeaf && whole) {
+      fix.removeMark(pos + 1, pos + node.nodeSize - 1, schema.marks.ins);
+      fix.addNodeMark(pos, schema.marks.ins.create(a));
+      return false;
+    }
+    if (node.type === schema.nodes.paragraph) { if (pos >= from && pos < to) born.push(pos); return true; }
     return true;
   });
   for (const pos of born) {
@@ -254,7 +344,10 @@ function track(trs: readonly Transaction[], oldState: EditorState, newState: Edi
   for (let i = items.length - 1; i >= 0; i--) fix.step(items[i].step.invert(items[i].before));
   if (!fix.doc.eq(items[0].before)) return null;
   let path: Mapping['maps'] = [];
+  const cuts = rowsCut(items);
+  for (const c of cuts ?? []) markRowsGone(fix, c.from, c.to);
   for (const it of items) {
+    if (cuts) { path = [it.step.getMap().invert(), ...path]; continue; }
     const m = new Mapping(path);
     const start = fix.steps.length;
     const step = it.step;
@@ -380,11 +473,28 @@ function joinParas(tr: Transaction, pos: number, keepSecond: boolean): void {
   tr.setNodeMarkup(start, undefined, { ...a.attrs, rvJoin: b.attrs.rvJoin ?? null });
 }
 
+function settleRows(tr: Transaction, attr: 'rvIns' | 'rvDel', id: string, remove: boolean): void {
+  for (;;) {
+    let at = -1;
+    tr.doc.descendants((node, pos) => {
+      if (at >= 0 || node.isTextblock) return false;
+      if (node.type === schema.nodes.table_row && String((node.attrs[attr] as Stamp | null)?.id ?? '') === id) at = pos;
+      return at < 0;
+    });
+    if (at < 0) return;
+    if (!remove) { tr.setNodeAttribute(at, attr, null); continue; }
+    const $row = tr.doc.resolve(at);
+    const table = $row.parent;
+    if (table.childCount < 2) tr.delete($row.before(), $row.after());
+    else removeRow(tr, { map: TableMap.get(table), table, tableStart: $row.start() } as TableRect, $row.index());
+  }
+}
+
 export function applyChanges(list: Change[], accept: boolean): number {
   const v = view();
   const tr = v.state.tr.setMeta(REVIEW_META, true);
   const jobs: Array<{ from: number; to: number; c: Change }> = [];
-  for (const c of list) if (c.para === undefined) for (const r of c.ranges) jobs.push({ from: r.from, to: r.to, c });
+  for (const c of list) if (c.para === undefined && !c.row) for (const r of c.ranges) jobs.push({ from: r.from, to: r.to, c });
   jobs.sort((a, b) => b.from - a.from || (a.c.kind === 'fmt' ? -1 : 0) - (b.c.kind === 'fmt' ? -1 : 0));
   for (const j of jobs) {
     const from = tr.mapping.map(j.from, 1);
@@ -419,6 +529,7 @@ export function applyChanges(list: Change[], accept: boolean): number {
     if (c.kind === 'split' && !accept && pos > 0) joinParas(tr, pos, false);
     else if (c.kind === 'join' && accept) joinParas(tr, pos + node.nodeSize, true);
   }
+  for (const c of list) if (c.kind === 'rowIns' || c.kind === 'rowDel') settleRows(tr, ROW_ATTR[c.kind], c.id, (c.kind === 'rowDel') === accept);
   if (tr.docChanged) v.dispatch(tr);
   return list.length;
 }
@@ -445,7 +556,7 @@ export function moveToChange(dir: 1 | -1): Change | null {
   }
   const c = all[idx];
   const r = c.ranges[0];
-  v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, r.from, c.ranges[c.ranges.length - 1].to)).scrollIntoView().setMeta(REVIEW_META, true));
+  v.dispatch(v.state.tr.setSelection(TextSelection.between(v.state.doc.resolve(r.from), v.state.doc.resolve(c.ranges[c.ranges.length - 1].to))).scrollIntoView().setMeta(REVIEW_META, true));
   return c;
 }
 

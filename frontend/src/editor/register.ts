@@ -1,3 +1,4 @@
+import { agentActing } from '../automation/actor';
 import type { CommandRegistry } from '../engine/registry';
 import type { Section } from '../engine/model';
 import { type Command, NodeSelection, TextSelection } from 'prosemirror-state';
@@ -171,9 +172,7 @@ export function registerEditorCommands(reg: CommandRegistry, ed: DocEditor): voi
   add('insert.sectionBreak', 'Section break', 'Insert', 'Start a new section, which can have its own page size, orientation, margins, headers, footers and page numbering; start is nextPage (default), continuous, oddPage or evenPage.', (p) => {
     const start = p.start === undefined ? 'nextPage' : String(p.start);
     if (!SECTION_STARTS.includes(start)) throw new Error(`start must be one of ${SECTION_STARTS.join(', ')}.`);
-    const id = ed.insertSectionBreak();
-    if (start !== 'nextPage') ed.updateSectionById(id, { start });
-    return id;
+    return ed.insertSectionBreak(start);
   }, [{ name: 'start', type: 'string', description: 'nextPage, continuous, oddPage or evenPage' }]);
   add('layout.sectionStart', 'Section start', 'Layout', 'Where the section at the cursor starts: nextPage, continuous, oddPage or evenPage (the first section always starts the document).', (p) => {
     if (!ed.doc) throw new Error('Open a document first.');
@@ -971,7 +970,7 @@ export function registerEditorCommands(reg: CommandRegistry, ed: DocEditor): voi
     return ed.selectTab(t.id);
   }, [{ name: 'id', type: 'string', description: 'Tab id or title' }]);
   add('tabs.rename', 'Rename tab', 'Tabs', 'Rename a document tab.', (p) => ed.renameTab(String(p.id ?? ed.activeTab), String(p.title ?? '')), [{ name: 'id', type: 'string', description: 'Tab id; defaults to the current tab' }, { name: 'title', type: 'string', description: 'New name' }]);
-  add('tabs.delete', 'Delete tab', 'Tabs', 'Delete a document tab; a document keeps at least one.', (p) => ed.deleteTab(String(p.id ?? ed.activeTab)), [{ name: 'id', type: 'string', description: 'Tab id; defaults to the current tab' }]);
+  add('tabs.delete', 'Delete tab', 'Tabs', 'Delete a document tab and everything in it; a document keeps at least one. Undo brings the tab back until the document is closed.', (p) => (agentActing() ? ed.deleteTab(String(p.id ?? ed.activeTab)) : ed.askDeleteTab(String(p.id ?? ed.activeTab))), [{ name: 'id', type: 'string', description: 'Tab id; defaults to the current tab' }]);
 
   const bar = ed.root.querySelector('.ft-toolbar') as HTMLElement;
   bar.addEventListener('mousedown', (e) => { if ((e.target as HTMLElement).closest('.ft-tb-btn')) e.preventDefault(); });

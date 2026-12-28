@@ -1,10 +1,11 @@
 import type { Mark, Node as PMNode, Schema } from 'prosemirror-model';
+import { CODEC as REVIEW } from './review-codec';
 import { type AreaCodec, emptyCodec } from './types';
 import { CONTROL_KINDS, MERGE_AGGS, defaultPlaceholder } from './versions-spec';
 
 const FLAGS = ['bold', 'italic', 'strike', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'code'];
 
-export function marksOut(marks: readonly Mark[]): Record<string, unknown> | undefined {
+export function marksOut(marks: readonly Mark[], review = false): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const m of marks) {
     const n = m.type.name;
@@ -14,6 +15,7 @@ export function marksOut(marks: readonly Mark[]): Record<string, unknown> | unde
     else if (n === 'size') out.size = m.attrs.pt;
     else if (n === 'color') out.color = m.attrs.value;
     else if (n === 'highlight') out.highlight = m.attrs.value;
+    else if (review && REVIEW.marks[n]) out[n] = REVIEW.marks[n].fromPM(m);
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -27,6 +29,7 @@ export function marksIn(m: Record<string, unknown> | undefined, schema: Schema):
   if (typeof m.size === 'number' && m.size > 0) out.push(schema.marks.size.create({ pt: m.size }));
   if (typeof m.color === 'string' && m.color) out.push(schema.marks.color.create({ value: m.color }));
   if (typeof m.highlight === 'string' && m.highlight) out.push(schema.marks.highlight.create({ value: m.highlight }));
+  for (const [k, codec] of Object.entries(REVIEW.marks)) { const mark = m[k] ? codec.toPM(m[k], schema) : null; if (mark) out.push(mark); }
   return out;
 }
 
@@ -60,7 +63,7 @@ export const CODEC: AreaCodec = {
         if (a.kind === 'checkbox') out.checked = !!a.checked;
         const runs: Array<Record<string, unknown>> = [];
         let styled = false;
-        if (!a.empty) node.forEach((c) => { const marks = marksOut(c.marks); if (marks) styled = true; runs.push(marks ? { type: 'text', text: c.text ?? '', marks } : { type: 'text', text: c.text ?? '' }); });
+        if (!a.empty) node.forEach((c) => { const marks = marksOut(c.marks, true); if (marks) styled = true; runs.push(marks ? { type: 'text', text: c.text ?? '', marks } : { type: 'text', text: c.text ?? '' }); });
         if (styled) out.content = runs;
         return out;
       },

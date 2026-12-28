@@ -144,7 +144,8 @@
 
 [data-mf-highlight="on"] .ft-mf { background: color-mix(in srgb, var(--accent-color) 30%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 55%, transparent); border-radius: 3px; }
 [data-mk-ins="off"] .ft-ins { color: inherit; text-decoration: none; }
-[data-mk-ins="off"] .ft-del { display: none; }
+[data-mk-ins="off"] .ft-del, [data-mk-ins="off"] .ft-pm tr[data-rv-row="del"] { display: none; }
+[data-mk-ins="off"] .ft-pm tr[data-rv-row] > * { background-image: none; }
 [data-mk-fmt="off"] .ft-fmt { box-shadow: none; }
 [data-mk-fmt="off"] .ft-pm p[data-rv-fmt] { box-shadow: none; }
 [data-mk-cm="off"] .ft-cm { background: transparent; }

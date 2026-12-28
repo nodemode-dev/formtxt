@@ -4,7 +4,7 @@ import time
 import zipfile
 from xml.sax.saxutils import escape, quoteattr
 
-from app.services.exchange import common
+from app.services.exchange import common, odt_review
 
 NS = {
     "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0", "style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
@@ -12,6 +12,7 @@ NS = {
     "draw": "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", "fo": "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
     "xlink": "http://www.w3.org/1999/xlink", "dc": "http://purl.org/dc/elements/1.1/", "meta": "urn:oasis:names:tc:opendocument:xmlns:meta:1.0",
     "svg": "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", "manifest": "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0",
+    "loext": odt_review.LOEXT_NS,
 }
 DECL = " ".join(f'xmlns:{k}="{v}"' for k, v in NS.items())
 NUMFMT = {"decimal": "1", "decimal-leading-zero": "01", "lower-alpha": "a", "upper-alpha": "A", "lower-roman": "i", "upper-roman": "I"}
@@ -60,6 +61,7 @@ class Odt:
         self.master_for: dict[str, str] = {}
         self.sec_index = 0
         self.styles_auto = ""
+        self.review = odt_review.ReviewOut(self, doc, text_xml)
 
     def new(self, prefix: str) -> str:
         self.counts[prefix] += 1
@@ -76,15 +78,15 @@ class Odt:
     def text_props(self, m: dict) -> str:
         a = []
         if m.get("font"):
-            a.append(f'fo:font-family={quoteattr(str(m["font"]))} style:font-family-generic="system"')
+            a.append(f'fo:font-family={quoteattr(str(m["font"]))} style:font-family-generic="system" style:font-family-complex={quoteattr(str(m["font"]))}')
         elif m.get("code"):
             a.append('fo:font-family="Consolas"')
         if m.get("size"):
-            a.append(f'fo:font-size="{pt(m["size"])}"')
+            a.append(f'fo:font-size="{pt(m["size"])}" style:font-size-complex="{pt(m["size"])}"')
         if m.get("bold"):
-            a.append('fo:font-weight="bold"')
+            a.append('fo:font-weight="bold" style:font-weight-complex="bold"')
         if m.get("italic"):
-            a.append('fo:font-style="italic"')
+            a.append('fo:font-style="italic" style:font-style-complex="italic"')
         if m.get("underline"):
             style, kind = UNDERLINE.get(m["underline"], ("solid", "single"))
             a.append(f'style:text-underline-style="{style}" style:text-underline-type="{kind}" style:text-underline-width="auto" style:text-underline-color="font-color"')
@@ -109,7 +111,9 @@ class Odt:
     def para_props(self, p: dict, style: bool = False) -> str:
         a = []
         left = p.get("indentLeft", p.get("indent"))
-        if p.get("align"):
+        if common.is_rtl(p):
+            a.append(f'style:writing-mode="rl-tb" fo:text-align="{p.get("align") or "right"}"')
+        elif p.get("align"):
             a.append(f'fo:text-align="{ {"left": "start", "right": "end", "center": "center", "justify": "justify"}.get(p["align"], "start") }"')
         if left is not None:
             a.append(f'fo:margin-left="{pt(left)}"')
@@ -169,6 +173,8 @@ class Odt:
     def para_style(self, b: dict, extra: dict | None = None) -> str:
         style = b.get("style") or "Normal"
         props = dict(b.get("props") or {})
+        if common.is_rtl(props):
+            props["align"] = common.rtl_align(props, common.resolved(self.styles, style)[1])
         pp = self.para_props(props)
         tabs = self.tabs_xml(props)
         attrs = ""
@@ -202,9 +208,6 @@ class Odt:
         if marks.get("link"):
             body = f'<text:a xlink:type="simple" xlink:href={quoteattr(str(marks["link"]))}>{body}</text:a>'
         return body
-
-    def inline(self, runs: list[dict]) -> str:
-        return "".join(self.run(r) for r in runs or [])
 
     def run(self, r: dict) -> str:
         kind = r.get("type")
@@ -246,21 +249,34 @@ class Odt:
 
     def blocks(self, blocks: list[dict]) -> str:
         out = []
-        for kind, item in common.list_runs(blocks):
+        for kind, item in common.list_runs(self.review.joined(blocks)):
             out.append(self.list_xml(item) if kind == "list" else self.block(item))
         return "".join(out)
 
     def list_style(self, items: list[dict]) -> str:
         levels: dict[int, dict] = {}
+        schemes: dict[int, str] = {}
         for it in items:
-            levels.setdefault(max(0, min(int(it["list"].get("level", 0) or 0), 8)), it["list"])
+            lv = max(0, min(int(it["list"].get("level", 0) or 0), 8))
+            levels.setdefault(lv, it["list"])
+            schemes.setdefault(lv, common.scheme_of(it))
         name = self.new("L")
         lv_xml = []
         for lv in range(9):
             lst = levels.get(lv) or levels.get(0) or levels[min(levels)]
-            left = 36 + 18 * lv
-            props = f'<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="{pt(left)}" fo:text-indent="-18pt" fo:margin-left="{pt(left)}"/></style:list-level-properties>'
-            if lst["kind"] == "number":
+            left, hang = 36 + 18 * lv, 18
+            scheme = schemes.get(lv) or schemes.get(0) or schemes[min(schemes)]
+            if scheme:
+                hang = 11 * common.LABEL_EM[scheme][lv]
+                left = 18 * lv + hang + 3
+            props = f'<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="{pt(left)}" fo:text-indent="{pt(-hang)}" fo:margin-left="{pt(left)}"/></style:list-level-properties>'
+            if scheme:
+                fmt, text = common.MULTILEVEL[scheme][lv]
+                pre, suf = text.split("%", 1)[0], text.rsplit("%", 1)[1][1:]
+                numfmt = "" if (scheme, lv) == ("article", 1) else NUMFMT[fmt]
+                shown = f' text:display-levels="{lv + 1}"' if scheme == "legal" and lv else ""
+                lv_xml.append(f'<text:list-level-style-number text:level="{lv + 1}" style:num-format="{numfmt}" style:num-prefix={quoteattr(pre if numfmt else "")} style:num-suffix={quoteattr(suf)}{shown}>{props}</text:list-level-style-number>')
+            elif lst["kind"] == "number":
                 fmt = common.list_format(lst if lv in levels else {}, lv)
                 suf = lst.get("suffix", ".")
                 suf = "." if suf is None else suf
@@ -310,9 +326,11 @@ class Odt:
         if check is not None:
             level = min(int(check.get("level", 0) or 0), 8)
             extra = {"left": 36 + 18 * level, "first": -18}
-            prefix = (chr(0x2611) if check.get("checked") else chr(0x2610)) + "<text:tab/>"
+            prefix = "" if b.get("_signed") else odt_review.check_sign(b)
+        elif in_list and common.scheme_of(b) == "article" and int(b["list"].get("level", 0) or 0) == 1:
+            prefix = escape(str(b["list"].get("label", ""))) + "<text:tab/>"
         pname = self.para_style(b, extra)
-        inner = prefix + self.inline(b.get("content") or [])
+        inner = prefix + self.review.inline(b.get("content") or [], b)
         if style.startswith("Heading") and style[7:].isdigit() and not in_list:
             return f'<text:h text:style-name={quoteattr(pname)} text:outline-level="{min(10, int(style[7:]))}">{inner}</text:h>'
         return f"<text:p text:style-name={quoteattr(pname)}>{inner}</text:p>"
@@ -521,10 +539,16 @@ class Odt:
             body.append(f'<text:p text:style-name={quoteattr(self.para_style({"style": "Normal"}))}/>')
         tabw = (doc.get("settings") or {}).get("defaultTab", 36)
         default = f'<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="{pt(tabw)}"/></style:default-style>'
-        styles_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles {DECL} office:version="1.3"><office:styles>{default}{"".join(named)}</office:styles>'
+        outline = ""
+        if (doc.get("settings") or {}).get("headingNumbers"):
+            place = '<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="space"/></style:list-level-properties>'
+            outline = '<text:outline-style style:name="Outline">' + "".join(
+                f'<text:outline-level-style text:level="{n}" style:num-format="{"1" if n < 4 else ""}"' + (f' text:display-levels="{n}"' if 1 < n < 4 else "") + f'>{place}</text:outline-level-style>'
+                for n in range(1, 11)) + "</text:outline-style>"
+        styles_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles {DECL} office:version="1.3"><office:styles>{default}{"".join(named)}{outline}</office:styles>'
                       f'<office:automatic-styles>{layouts}{self.styles_auto}</office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>')
         content_xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content {DECL} office:version="1.3"><office:automatic-styles>{"".join(self.auto)}</office:automatic-styles>'
-                       f'<office:body><office:text>{"".join(body)}</office:text></office:body></office:document-content>')
+                       f'<office:body><office:text>{self.review.xml()}{"".join(body)}</office:text></office:body></office:document-content>')
         meta = doc.get("meta") or {}
         kw = meta.get("keywords")
         stamp = lambda v: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(v if isinstance(v, (int, float)) and v > 0 else time.time()))

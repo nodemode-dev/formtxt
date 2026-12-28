@@ -31,7 +31,7 @@ function build(doc: PMNode, ed: DocEditor): DecorationSet {
       const base = String(node.attrs.align || (resolved?.para.align as string | undefined) || 'left');
       const css: string[] = [];
       if (!node.attrs.align && (base === 'left' || base === '')) css.push('text-align:right');
-      const left = Number(node.attrs.indent) || 0;
+      const left = Number(node.attrs.indent) || Number(resolved?.para.indentLeft) || 0;
       const right = Number(node.attrs.indentRight) || 0;
       if (left || right) css.push(`margin-left:${right * PX}px`, `margin-right:${left * PX}px`);
       if (css.length) decos.push(Decoration.node(pos, end, { style: css.join(';') }));

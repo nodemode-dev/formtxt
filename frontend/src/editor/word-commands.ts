@@ -478,7 +478,7 @@ export function registerWordCommands(reg: CommandRegistry, ed: DocEditor): void 
         });
         setHidden(empties.results, !!f?.query && matches.length > 0);
         setText(empties.results, f?.error ? 'That is not a valid pattern.' : f?.query ? 'No results.' : 'Type in the search box to find text in the document.');
-        setText(count, f?.query && matches.length ? `${matches.length} result${matches.length === 1 ? '' : 's'}${matches.length > 200 ? ', showing the first 200' : ''}` : '');
+        setText(count, f?.query && matches.length ? `${f.capped ? 'More than ' : ''}${matches.length} result${matches.length === 1 ? '' : 's'}${matches.length > 200 ? ', showing the first 200' : ''}` : '');
       }
     };
     const fill = (n: HTMLElement, i: number, m: { from: number; to: number }): void => {

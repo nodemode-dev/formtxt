@@ -91,4 +91,7 @@ export interface DocSummary {
   bytes: number;
   deletedAt?: number;
   locked?: boolean;
+  leftOut?: string[];
+  unreadable?: boolean;
+  reason?: string;
 }

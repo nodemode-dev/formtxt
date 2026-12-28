@@ -45,6 +45,11 @@ class DocxNotes:
             self.w.d.part.relate_to(part, rel)
 
 
+def _words(p) -> str:
+    gaps = (qn("w:tab"), qn("w:br"), qn("w:cr"))
+    return "".join((c.text or "") if c.tag == qn("w:t") else " " for r in p.iter(qn("w:r")) for c in r if c.tag == qn("w:t") or c.tag in gaps).strip()
+
+
 def _note_text(reader, kind: str, nid: str) -> str:
     cache = reader.__dict__.setdefault("_note_cache", {})
     if kind not in cache:
@@ -54,8 +59,7 @@ def _note_text(reader, kind: str, nid: str) -> str:
             if rel.reltype == rel_type:
                 root = parse_xml(rel.target_part.blob)
                 for n in root.findall(qn(f"w:{kind}")):
-                    text = "".join(t.text or "" for t in n.iter(qn("w:t")))
-                    cache[kind][n.get(qn("w:id"))] = text.strip()
+                    cache[kind][n.get(qn("w:id"))] = " ".join(t for t in (_words(p) for p in n.iter(qn("w:p"))) if t)
     return cache[kind].get(nid, "")
 
 

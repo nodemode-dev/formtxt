@@ -13,7 +13,7 @@ How work on FormTxt is done, checked and merged. The branch model is in `.docs/B
 - **Names.** Other vendors' names only to name a format, a key set or compatibility; FormTxt's own feature names everywhere else. No vendor colours, icons, templates, fonts or help text.
 - **Licences.** Every new dependency, binary, model, font, dictionary or data file gets a row in `NOTICE.md` before it is used. GPL stays outside the distributed bundle (FormSlot in the APK is the owner's one recorded exception), AGPL nowhere.
 - **Tests** live in `backend/tests` and `frontend/tests/window`; write only tests the family test plan names.
-- **Versions** with dots (`v0.41.1`). **Commits** as `nodemode-ai <mackin@nodemode.ai>`, `type(scope): subject (x.y.z)`, release commit last, no attribution trailers.
+- **Versions** with dots (`v0.41.1`). **Commits** read `type(scope): subject (x.y.z)`, release commit last, no attribution trailers. nodemode-ai's own work is committed as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 - **Markdown:** no em dash, no emoji; times in US Eastern.
 
 ## The checks CI runs

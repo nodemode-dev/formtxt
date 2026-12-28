@@ -53,8 +53,9 @@ def export_live(doc_id: str, doc: dict, format: str = "docx") -> Response:
 
 
 def _import_one(name: str, data: bytes) -> dict:
-    doc, media = exchange.read(name, data)
-    return model.summary(store.adopt(doc, media))
+    left: list[str] = []
+    doc, media = exchange.read(name, data, left)
+    return {**model.summary(store.adopt(doc, media)), "leftOut": left}
 
 
 @router.post("/exchange/import")

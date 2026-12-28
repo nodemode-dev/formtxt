@@ -3,8 +3,8 @@ import hashlib
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from app.core import config
@@ -49,11 +49,12 @@ def purge(doc_id: str) -> dict:
 
 
 def _import_one(name: str, data: bytes) -> dict:
+    left: list[str] = []
     if exchange.handles(name):
-        doc, media = exchange.read(name, data)
+        doc, media = exchange.read(name, data, left)
     else:
         doc, media = intake.to_document(name or "document.txt", data), None
-    return model.summary(store.adopt(doc, media))
+    return {**model.summary(store.adopt(doc, media)), "leftOut": left}
 
 
 @router.post("/import")
@@ -124,29 +125,50 @@ def read(doc_id: str) -> dict:
 
 
 @router.put("/{doc_id}")
-def save(doc_id: str, doc: dict, by: str = "") -> dict:
+def save(doc_id: str, doc: dict, by: str = "", base: float = 0.0, window: str = Query("", max_length=40)):
     if doc.get("id") != doc_id:
         raise HTTPException(422, "The document's id does not match the address it was saved to.")
     versions.set_editor_hint(by)
     try:
-        return store.save(doc)
+        return store.save(doc, base=base, window=window)
     except model.InvalidDocument as exc:
         raise HTTPException(422, str(exc))
     except store.Conflict:
         raise HTTPException(409, "This document is in the trash. Restore it from the trash to keep editing it.")
+    except store.Stale as exc:
+        return JSONResponse({"detail": "This document was saved from another window since this copy of it was read, so it was not saved over.", "writers": exc.writers}, 412)
     finally:
         versions.set_editor_hint("")
+
+
+class Copy(BaseModel):
+    doc: dict
+    title: str = ""
+
+
+@router.post("/{doc_id}/copy")
+def copy_open(doc_id: str, body: Copy) -> dict:
+    try:
+        return model.summary(store.adopt(body.doc, store.load(doc_id)[1], body.title))
+    except store.NotFound:
+        raise _missing(doc_id)
+    except model.InvalidDocument as exc:
+        raise HTTPException(422, str(exc))
 
 
 @router.get("/{doc_id}/download")
 def download(doc_id: str) -> Response:
     try:
         doc, media = store.load(doc_id)
+        data = package.pack(*package.prune(doc, media))
+        title = doc["title"]
     except store.NotFound:
         raise _missing(doc_id)
-    name = "".join(c for c in doc["title"] if c.isalnum() or c in " -_").strip() or "document"
-    doc, media = package.prune(doc, media)
-    return Response(package.pack(doc, media), media_type=package.MIMETYPE,
+    except model.InvalidDocument:
+        data = store.raw(doc_id)
+        title = package.title_in(data)
+    name = "".join(c for c in title if c.isalnum() or c in " -_").strip() or "document"
+    return Response(data, media_type=package.MIMETYPE,
                     headers={"content-disposition": f'attachment; filename*=UTF-8\'\'{quote(name + ".ftxt")}; filename="{name.encode("ascii", "ignore").decode().strip() or "document"}.ftxt"'})
 
 
@@ -193,6 +215,9 @@ async def add_media(doc_id: str, files: list[UploadFile] = File(...)) -> dict:
             await asyncio.to_thread(store.add_media, doc_id, name, data)
         except store.NotFound:
             raise _missing(doc_id)
+        except package.TooLarge as exc:
+            errors.append(f"{f.filename}: {exc}")
+            continue
         added.append({"name": name, "type": kind[1], "bytes": len(data), "source": (f.filename or "")[:200]})
     return {"media": added, "errors": errors}
 

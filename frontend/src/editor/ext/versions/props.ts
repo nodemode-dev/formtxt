@@ -82,17 +82,30 @@ async function putCopy(rec: Copy): Promise<void> {
     db.close();
     return;
   } catch { void 0; }
-  try { localStorage.setItem(`formtxt.recovery.${rec.id}`, JSON.stringify(rec)); } catch { void 0; }
+  putLocal(rec);
+}
+
+const localKey = (id: string): string => `formtxt.recovery.${id}`;
+let unloadCopy = '';
+
+function putLocal(rec: Copy): void {
+  try { localStorage.setItem(localKey(rec.id), JSON.stringify(rec)); } catch { void 0; }
+}
+
+function dropLocal(id: string): void {
+  try { localStorage.removeItem(localKey(id)); } catch { void 0; }
 }
 
 async function getCopy(id: string): Promise<Copy | null> {
+  let local: Copy | null = null;
+  try { local = JSON.parse(localStorage.getItem(localKey(id)) ?? 'null') as Copy | null; } catch { void 0; }
   try {
     const db = await openDb();
     const rec = await new Promise<Copy | null>((resolve, reject) => { const r = db.transaction(STORE).objectStore(STORE).get(id); r.onsuccess = () => resolve((r.result as Copy | undefined) ?? null); r.onerror = () => reject(r.error); });
     db.close();
-    if (rec) return rec;
+    if (rec && !(local && local.savedAt > rec.savedAt)) return rec;
   } catch { void 0; }
-  try { const raw = localStorage.getItem(`formtxt.recovery.${id}`); return raw ? (JSON.parse(raw) as Copy) : null; } catch { return null; }
+  return local;
 }
 
 async function dropCopy(id: string): Promise<void> {
@@ -101,7 +114,12 @@ async function dropCopy(id: string): Promise<void> {
     await new Promise<void>((resolve) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(id); tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); });
     db.close();
   } catch { void 0; }
-  try { localStorage.removeItem(`formtxt.recovery.${id}`); } catch { void 0; }
+  dropLocal(id);
+}
+
+export function forgetRecovery(id: string): Promise<void> {
+  window.clearTimeout(timer);
+  return dropCopy(id);
 }
 
 const sealed = new Map<string, boolean>();
@@ -119,6 +137,19 @@ async function isSealed(id: string): Promise<boolean> {
     sealed.set(id, s);
     return s;
   } catch { return true; }
+}
+
+export function keepUnloadCopy(ed: DocEditor): void {
+  const doc = ed.current();
+  if (!doc || sealed.get(doc.id) !== false) return;
+  unloadCopy = doc.id;
+  putLocal({ id: doc.id, savedAt: Date.now(), hash: hashOf(doc.tabs), doc });
+}
+
+export function dropUnloadCopy(id: string): void {
+  if (unloadCopy !== id) return;
+  unloadCopy = '';
+  dropLocal(id);
 }
 
 function capture(): void {
@@ -149,7 +180,7 @@ export async function offerRecovery(ed: DocEditor, quiet = true): Promise<boolea
   if (await isSealed(id)) { if (sealed.get(id)) void dropCopy(id); if (!quiet) toast('No unsaved changes were found for this document.'); return false; }
   const now = hashOf(doc.tabs);
   const rec = await getCopy(id);
-  if (!rec || rec.hash === now) { if (!quiet) toast('No unsaved changes were found for this document.'); return false; }
+  if (!rec || rec.hash === now) { dropLocal(id); if (!quiet) toast('No unsaved changes were found for this document.'); return false; }
   const meta = doc.meta as unknown as Loose;
   if (quiet && rec.savedAt / 1000 <= Number(meta.modified ?? 0) + 1) { void dropCopy(id); return false; }
   const d = new Dialog('Recover unsaved changes', 460);

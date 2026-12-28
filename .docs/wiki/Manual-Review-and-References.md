@@ -20,7 +20,7 @@ Insert > Add comment (Ctrl Alt M) on a selection. Comments have replies and reac
 
 ## Tracked changes
 
-Tools > Track Changes (also Ctrl Alt E): **Editing** changes text directly, **Suggesting** tracks every edit as a suggestion, **Viewing** shows the document read-only. Previous change, Next change, Accept change, Reject change, Accept all changes, Reject all changes, and Show editors (who made each change, in their colour). Comments and tracked changes survive `.docx` round trips.
+Tools > Track Changes (also Ctrl Alt E): **Editing** changes text directly, **Suggesting** tracks every edit as a suggestion (text, pictures, equations, form fields and table rows; added table columns are not tracked), **Viewing** shows the document read-only. Previous change, Next change, Accept change, Reject change, Accept all changes, Reject all changes, and Show editors (who made each change, in their colour). Comments and tracked changes stay in Word (`.docx`) and OpenDocument (`.odt`) files, both when you open one and when you download one. An `.odt` file cannot hold tracked formatting changes, tracked table rows, comments inside shapes, reactions or the person a comment is assigned to, and the other formats hold no comments or tracked changes; Download As tells you what will be missing and asks before it saves.
 
 ## Compare and combine
 

@@ -1,7 +1,7 @@
 import { keyHeaders } from './window-key';
 
 export class EngineError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -22,9 +22,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = res.statusText;
-    try { detail = (await res.json()).detail ?? detail; } catch { void 0; }
-    throw new EngineError(readable(detail), res.status);
+    const said = await res.json().catch(() => ({})) as Record<string, unknown> | null;
+    throw new EngineError(readable(said?.detail ?? res.statusText), res.status, said ?? {});
   }
   return (await res.json()) as T;
 }

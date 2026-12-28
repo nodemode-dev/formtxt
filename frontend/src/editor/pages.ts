@@ -111,6 +111,10 @@ function cloneEl(src: HTMLElement, h: number, cut: number, x: number, target: nu
   c.style.removeProperty('clip-path');
   c.style.removeProperty('translate');
   c.classList.remove('ft-col-split', 'ProseMirror-selectednode');
+  if (c.dataset.list === 'number') {
+    n.dataset.uncount = '';
+    n.style.setProperty('--ft-uncount', `l${c.dataset.level || 0} -1`);
+  }
   n.appendChild(c);
   return n;
 }
