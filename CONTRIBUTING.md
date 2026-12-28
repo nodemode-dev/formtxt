@@ -73,9 +73,14 @@ an emoji.
   libraries and no emoji in the interface. The sparkle icon is banned in every form,
   and `./formtxt icons --check` fails if one returns.
 
-## So that your work is credited to you
+## How changes land
 
-Thank you for contributing. So that GitHub credits the work to you:
+Only the maintainers push to `main`. Everyone else forks the repository and opens a pull request into `main`. A pull request merges when the five checks (`frontend`, `backend`, `test`, `window` and `scripts`) pass and a maintainer has approved it. Other branches run no checks until they are proposed for `main`.
+
+## Credit for your work
+
+What you write stays yours on GitHub: your commits, your name in the Contributors
+graph, your pull request. So that GitHub credits the work to you:
 
 - Commit under your own name and your own GitHub email. Your private noreply address is
   under GitHub, Settings, Emails, in the form
@@ -87,10 +92,6 @@ Thank you for contributing. So that GitHub credits the work to you:
 - Maintainers never rewrite your commits. Their changes go on top as their own commits,
   and the pull request is merged with a merge commit, so your commits reach `main`
   exactly as you made them.
-
-## How changes land
-
-Only the maintainers push to `main`. Everyone else forks the repository and opens a pull request into `main`. A pull request merges when the five checks (`frontend`, `backend`, `test`, `window` and `scripts`) pass and a maintainer has approved it. Other branches run no checks until they are proposed for `main`.
 
 ## Releases
 
