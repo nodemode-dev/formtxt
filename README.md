@@ -148,6 +148,21 @@ FormTxt runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromeb
 - **Format:** `.ftxt` is a zip of `document.json` and `media/`; the contract is [`docs/FORMAT.md`](docs/FORMAT.md).
 - **Tested:** backend tests in `backend/tests` (library, exchange, versions, format, boot) and a window test in `frontend/tests/window`.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formtxt/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formtxt/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formtxt/score.svg" alt="FormTxt's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormTxt compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formtxt](https://formai.tools/benchmarks/formtxt/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
